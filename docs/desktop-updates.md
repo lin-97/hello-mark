@@ -23,5 +23,6 @@ DMG 用于首次安装。每个更新文件都有对应的 `.sig`，清单包含
 ## 签名与兼容性
 
 - [Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) 中保存 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。公钥在 `src-tauri/tauri.conf.json`。保管好密钥备份，避免将私钥、口令写入仓库或发布附件。更换公钥后旧客户端将无法验证新签名。
-- 更新签名用于校验更新包。Windows 发布者证书和 macOS 签名、公证需另外处理。
-- 最初发布的 v1.0.0 安装包没有更新功能。该版本的清单只声明当前版本，平台集合为空。1.0.0 用户需手动安装 1.1.0 才能启用在线更新。后续正式版必须包含完整平台清单。
+- Tauri 更新签名校验下载内容和版本。macOS 另通过 `tauri.macos.conf.json` 对完整应用执行 ad hoc 签名。发布前，从 DMG 和更新压缩包分别取出应用，执行 `codesign --verify --deep --strict --verbose=2 HelloMark.app`，并比对主程序。任何一项失败都应停止发布。
+- ad hoc 签名仅用于应用完整性检查。要让 macOS 验证发布者，还需配置 [Developer ID Application 签名和 Apple 公证](https://v2.tauri.app/distribute/sign/macos/)。Windows 发布者证书也需单独配置。
+- v1.0.0 没有更新功能。该版本和无法启动 v1.1.0 的 Mac 用户需手动安装 v1.1.1 或更新版本。
