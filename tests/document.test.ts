@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { analyze, decodeText, encodeText, nameOf } from '../src/document.ts'
-import { splitRow, parseTable, writeTable, escapeCell } from '../src/editor/table.ts'
+import { splitRow, parseTable, writeTable, escapeCell, editCell } from '../src/editor/table.ts'
 
 test('retains UTF-8 BOM, original line breaks, spaces and final newline', () => {
   for (const raw of [
@@ -30,4 +30,11 @@ test('GFM table edits preserve escaped delimiters and alignment', () => {
   assert.equal(writeTable(parseTable(raw)), raw)
   assert.deepEqual(splitRow('a | | c'), ['a', '', 'c'])
   assert.equal(escapeCell('a|b\nc'), 'a\\|b c')
+})
+
+test('cell changes touch only the value and keep noncanonical spacing', () => {
+  const raw = '|  a\\|b  |  old   | end  |'
+  const { from, to, insert } = editCell(raw, 1, ['a\\|b', '改写', 'end'])
+  assert.equal(raw.slice(0, from) + insert + raw.slice(to), '|  a\\|b  |  改写   | end  |')
+  assert.deepEqual(editCell('first | second', 1, ['first', 'new']), { from: 8, to: 14, insert: 'new' })
 })

@@ -1,5 +1,9 @@
 use serde::Serialize;
-use std::{fs, io::Write, path::Path};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+};
 use tempfile::NamedTempFile;
 
 pub fn is_markdown(path: &Path) -> bool {
@@ -16,10 +20,10 @@ pub struct Document {
     pub revision: String,
 }
 
-pub fn read(path: &Path) -> Result<Document, String> {
+pub fn read(path: &Path, known: Option<&str>) -> Result<Option<Document>, String> {
     let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let revision = fingerprint(text.as_bytes());
-    Ok(Document { text, revision })
+    Ok((known != Some(&revision)).then_some(Document { text, revision }))
 }
 
 fn fingerprint(bytes: &[u8]) -> String {
@@ -82,6 +86,57 @@ pub fn list(dir: &Path) -> Result<Vec<Entry>, String> {
     Ok(entries)
 }
 
+#[derive(Serialize)]
+pub struct Match {
+    id: String,
+    line: usize,
+    excerpt: String,
+}
+
+pub fn search(
+    dir: &Path,
+    query: &str,
+    allowed: impl Fn(&Path) -> bool,
+) -> Result<Vec<Match>, String> {
+    let mut hits = Vec::new();
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return Ok(hits);
+    }
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in list(&folder)? {
+            let path = Path::new(&entry.id);
+            if !allowed(path) {
+                continue;
+            }
+            if entry.directory {
+                pending.push(path.to_owned());
+                continue;
+            }
+            let Ok(file) = fs::File::open(path) else {
+                continue;
+            };
+            for (index, line) in BufReader::new(file).lines().enumerate() {
+                let Ok(line) = line else { break };
+                let lower = line.to_lowercase();
+                if let Some(pos) = lower.find(&needle) {
+                    let start = lower[..pos].chars().count().saturating_sub(32);
+                    hits.push(Match {
+                        id: entry.id.clone(),
+                        line: index + 1,
+                        excerpt: line.chars().skip(start).take(140).collect(),
+                    });
+                    if hits.len() == 100 {
+                        return Ok(hits);
+                    }
+                }
+            }
+        }
+    }
+    Ok(hits)
+}
+
 pub fn html(text: &str) -> String {
     let mut opts = comrak::Options::default();
     opts.extension.strikethrough = true;
@@ -106,14 +161,18 @@ mod tests {
         let path = dir.path().join("文稿.md");
         let initial = "\u{feff}# 标题\r\n\r\n🙂\r\n";
         let revision = save(&path, initial, None).unwrap();
-        assert_eq!(read(&path).unwrap().text, initial);
+        assert_eq!(read(&path, None).unwrap().unwrap().text, initial);
+        assert!(read(&path, Some(&revision)).unwrap().is_none());
         let new = save(&path, "edited", Some(&revision)).unwrap();
         assert_ne!(new, revision);
         assert_eq!(
             save(&path, "stale", Some(&revision)).unwrap_err(),
             "EXTERNAL_CHANGE"
         );
-        assert_eq!(read(&path).unwrap().text, "edited");
+        assert_eq!(
+            read(&path, Some(&revision)).unwrap().unwrap().text,
+            "edited"
+        );
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
@@ -127,6 +186,23 @@ mod tests {
         let items = list(dir.path()).unwrap();
         assert_eq!(items.len(), 3);
         assert!(items[0].directory);
+    }
+
+    #[test]
+    fn searches_nested_markdown_with_line_numbers_and_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("docs")).unwrap();
+        fs::write(root.join("docs/笔记.MD"), "标题\r\n🙂 Hello 编辑器\r\n").unwrap();
+        for name in ["ignored.txt", ".hidden.md", "private.md"] {
+            fs::write(root.join(name), "Hello 编辑器").unwrap();
+        }
+        let hits = search(root, "HELLO 编辑", |p| !p.ends_with("private.md")).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].line, 2);
+        assert_eq!(hits[0].excerpt, "🙂 Hello 编辑器");
+        fs::write(root.join("many.md"), "hello\n".repeat(150)).unwrap();
+        assert_eq!(search(root, "hello", |_| true).unwrap().len(), 100);
     }
 
     #[test]

@@ -25,9 +25,28 @@ async fn list_folder(app: AppHandle, path: PathBuf) -> Result<Vec<files::Entry>,
 }
 
 #[tauri::command]
-async fn read_document(app: AppHandle, path: PathBuf) -> Result<files::Document, String> {
+async fn read_document(
+    app: AppHandle,
+    path: PathBuf,
+    revision: Option<String>,
+) -> Result<Option<files::Document>, String> {
     check(&app, &path)?;
-    files::read(&path)
+    files::read(&path, revision.as_deref())
+}
+
+#[tauri::command]
+async fn search_folder(
+    app: AppHandle,
+    path: PathBuf,
+    query: String,
+) -> Result<Vec<files::Match>, String> {
+    check(&app, &path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let scope = app.fs_scope();
+        files::search(&path, &query, |item| scope.is_allowed(item))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -201,6 +220,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             list_folder,
+            search_folder,
             read_document,
             save_document,
             export_html,

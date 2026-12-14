@@ -8,13 +8,13 @@
     'Microsoft YaHei',
     sans-serif;
   font-size: 14px;
-  color: #202020;
+  color: #242424;
   background: #f7f7f7;
   --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  --hover: #eee;
-  --selected: #e2e2e2;
-  --muted: #666;
-  --rule: #e9e9e9;
+  --hover: #efefef;
+  --selected: #e5e5e5;
+  --muted: #737373;
+  --rule: #e8e8e8;
   -webkit-font-smoothing: antialiased;
   accent-color: #333;
 }
@@ -253,6 +253,7 @@ header {
   gap: 10px;
 }
 .body {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -261,6 +262,8 @@ header {
   -webkit-user-select: text;
 }
 .outline {
+  display: flex;
+  flex-direction: column;
   width: clamp(180px, 19cqw, 244px);
   padding: 37px 16px 20px 0;
   flex-shrink: 0;
@@ -268,7 +271,7 @@ header {
   user-select: none;
   -webkit-user-select: none;
 }
-.outline > div {
+.outline-title {
   font-size: 13px;
   color: #707070;
   padding: 0 0 11px 16px;
@@ -281,7 +284,6 @@ header {
   color: #555;
   padding-right: 8px;
   width: 100%;
-  height: 32px;
   text-align: left;
   font-size: 14px;
 }
@@ -293,6 +295,45 @@ header {
 }
 .outline button:hover {
   background: #f7f7f7;
+}
+.outline.floating {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  width: min(300px, 92%);
+  padding: 8px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  max-height: min(460px, 94%);
+  background: #fff;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  box-shadow:
+    0 8px 28px #0001,
+    0 2px 6px #0001;
+}
+.outline-items {
+  overflow: auto;
+}
+.floating .outline-items {
+  margin-top: 6px;
+}
+.floating button {
+  border: none;
+  border-radius: 5px;
+  text-indent: 0;
+}
+.floating button.current {
+  background: var(--selected);
+}
+.modal.wide {
+  width: min(590px, 92vw);
+}
+.search-message {
+  margin: 10px 0 0;
+  font-size: 13px;
+  text-align: center;
 }
 footer {
   justify-content: flex-end;
@@ -490,9 +531,6 @@ footer svg.lucide {
   text-align: center;
 }
 @container (max-width:900px) {
-  .outline {
-    display: none;
-  }
   .tools {
     gap: 3px;
   }

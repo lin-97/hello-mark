@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Text } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { openSearchPanel } from '@codemirror/search'
@@ -17,6 +17,7 @@ import {
   PanelRight,
   Plus,
   Search,
+  SearchCode,
   Settings,
   Star,
   Zap,
@@ -25,8 +26,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { watch } from '@tauri-apps/plugin-fs'
-import { analyze, nameOf } from './document'
-import { Editor, jump } from './editor/Editor'
+import { nameOf, type Heading } from './document'
+import AnalysisWorker from './analysis.worker?worker'
+import { Editor, jump, jumpToLine, captureSession } from './editor/Editor'
 import {
   choose,
   blank,
@@ -45,6 +47,7 @@ import {
 } from './files'
 import { IconButton, Menu, Modal, type Action } from './ui/Controls'
 import { Files, Finder, flatten, type FinderMode } from './ui/Files'
+import { Outline, WorkspaceSearch } from './ui/Navigation'
 import { getDraft, setDraft } from './draft'
 
 const loadList = (key: string): string[] => JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -61,10 +64,21 @@ export default function App() {
   const [source, setSource] = useState(false)
   const [folder, setFolder] = useState(guide)
   const [entries, setEntries] = useState(exampleFiles)
-  const [stats, setStats] = useState(() => analyze(initial.text))
-  const [offset, setOffset] = useState(0)
+  const [stats, setStats] = useState<{ headings: Heading[]; chars: number } | null>(null)
+  const offset = useRef(0)
+  const [section, setSection] = useState(0)
+  const cache = useRef(new Map<string, { file: FileData; editor: ReturnType<typeof captureSession> }>())
+  const restoreEditor = useRef<ReturnType<typeof captureSession> | undefined>(undefined)
+  const openLine = useRef<number | undefined>(undefined)
+  const worker = useRef<Worker | null>(null)
+  const revision = useRef(0)
+  const analysisTimer = useRef(0)
   const [sidebar, setSidebar] = useState(innerWidth >= 850)
   const [outline, setOutline] = useState(true)
+  const [floating, setFloating] = useState(false)
+  const canvas = useRef<HTMLElement>(null)
+  const [narrow, setNarrow] = useState(false)
+  const [searching, setSearching] = useState(false)
   const [focus, setFocus] = useState(false)
   const [finder, setFinder] = useState<FinderMode | null>(null)
   const [settings, setSettings] = useState(false)
@@ -83,6 +97,27 @@ export default function App() {
   const active = useRef(file)
   active.current = file
 
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width <= 900))
+    observer.observe(canvas.current!)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const analyzer = new AnalysisWorker()
+    worker.current = analyzer
+    analyzer.onmessage = ({ data }) => {
+      if (data.revision !== revision.current) return
+      setStats({ chars: data.chars, headings: data.headings })
+    }
+    analyzer.postMessage({ revision: revision.current, text: initial.text })
+    return () => {
+      clearTimeout(analysisTimer.current)
+      clearTimeout(draftTimer.current)
+      analyzer.terminate()
+    }
+  }, [])
+
   function notify(text: string) {
     clearTimeout(timer.current)
     setNotice(text)
@@ -98,15 +133,35 @@ export default function App() {
   function toggleStar(id: string) {
     setStars((items) => (items.includes(id) ? items.filter((i) => i !== id) : [id, ...items]))
   }
-  function load(doc: FileData, index?: number, restore = false) {
+  function load(doc: FileData, index?: number, restore = false, line?: number) {
     clearTimeout(draftTimer.current)
+    clearTimeout(analysisTimer.current)
+    const old = active.current
+    const editor = view.current
+    if (
+      editor &&
+      old.id !== doc.id &&
+      !old.id.startsWith('new:') &&
+      !recovered.current &&
+      saved.current?.eq(editor.state.doc)
+    ) {
+      cache.current.set(old.id, { file: old, editor: captureSession(editor) })
+    }
+    const last = cache.current.get(doc.id)
+    cache.current.delete(doc.id)
+    if (cache.current.size > 5) cache.current.delete(cache.current.keys().next().value!)
+    restoreEditor.current = !restore && last && last.file.text === doc.text ? last.editor : undefined
+    openLine.current = line
+    setFloating(false)
     saved.current = null
     recovered.current = restore
     setSession((n) => n + 1)
     setFile(doc)
     setDirty(restore)
-    setStats(analyze(doc.text))
-    setOffset(0)
+    setStats(null)
+    worker.current!.postMessage({ revision: ++revision.current, text: doc.text })
+    offset.current = 0
+    setSection(0)
     remember(doc.id)
     setHistory((prev) => {
       if (index !== undefined) return { ...prev, index }
@@ -119,9 +174,16 @@ export default function App() {
   function onEdit(doc: Text) {
     const changed = recovered.current || !saved.current?.eq(doc)
     setDirty(changed)
+    const id = ++revision.current
+    clearTimeout(analysisTimer.current)
     clearTimeout(draftTimer.current)
+    let snapshot: string | undefined
+    const text = () => (snapshot ??= doc.toString())
+    analysisTimer.current = window.setTimeout(() => {
+      worker.current!.postMessage({ revision: id, text: text() })
+    }, 350)
     draftTimer.current = window.setTimeout(() => {
-      setDraft(changed ? { ...active.current, text: doc.toString() } : null).catch(report)
+      setDraft(changed ? { ...active.current, text: text() } : null).catch(report)
     }, 700)
   }
   function discard() {
@@ -202,12 +264,13 @@ export default function App() {
       ],
     })
   }
-  function openId(id: string, index?: number) {
+  function openId(id: string, index?: number, line?: number) {
     setFinder(null)
+    if (line && id === file.id) jumpToLine(view.current!, line)
     if (!id || id === file.id) return
     confirmLeave(() =>
-      loadFile(id)
-        .then((doc) => load(doc, index))
+      loadFile(id, cache.current.get(id)?.file)
+        .then((doc) => load(doc, index, false, line))
         .catch(report),
     )
   }
@@ -283,17 +346,17 @@ export default function App() {
     close: () => confirmLeave(() => getCurrentWindow().destroy()),
     open: openId,
     menu: (id) => {
-      if (prompt || settings || finder) return
+      if (prompt || settings || finder || searching) return
       if (id === 'new') newFile()
       if (id === 'open' || id === 'folder') choosePath(id === 'folder')
       if (id === 'save' || id === 'save-as') void save(id === 'save-as')
     },
     changed: () => {
       if (!isLocal(file.id) || prompt) return
-      loadFile(file.id)
+      loadFile(file.id, file)
         .then((next) => {
-          if (next.revision !== active.current.revision && next.id === active.current.id) {
-            if (dirty) conflict()
+          if (next !== file && file === active.current) {
+            if (recovered.current || !saved.current?.eq(view.current!.state.doc)) conflict()
             else {
               load(next)
               notify('已载入外部更改')
@@ -342,9 +405,14 @@ export default function App() {
     }
   }, [file.id, file.revision])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.isComposing || finder || settings || prompt) return
+      if (e.isComposing || finder || settings || prompt || searching) return
+      if (e.key === 'Escape' && floating) {
+        setFloating(false)
+        view.current?.focus()
+        return
+      }
       if (e.key === 'Escape' && focus) {
         setFocus(false)
         return
@@ -361,10 +429,12 @@ export default function App() {
           newFile()
           break
         case 'k':
-          setFinder('快速打开')
+          if (e.shiftKey) setFloating(!floating)
+          else setFinder('快速打开')
           break
         case 'f':
-          find()
+          if (e.shiftKey) setSearching(true)
+          else find()
           break
         case ',':
           setSettings(true)
@@ -430,14 +500,28 @@ export default function App() {
     },
     { name: '设置', shortcut: mod + ',', run: () => setSettings(true) },
   ]
-  const titles =
-    stats.headings.length > 1 && stats.headings[0].level === 1 ? stats.headings.slice(1) : stats.headings
-  const current = titles.filter((h) => h.from <= offset).at(-1) ?? titles[0]
+  const titles = useMemo(() => {
+    const headings = stats?.headings ?? []
+    return headings.length > 1 && headings[0].level === 1 ? headings.slice(1) : headings
+  }, [stats])
+  function trackSection(at: number) {
+    offset.current = at
+    let left = 0,
+      right = titles.length
+    while (left < right) {
+      const mid = (left + right) >>> 1
+      if (titles[mid].from <= at) left = mid + 1
+      else right = mid
+    }
+    setSection(Math.max(0, left - 1))
+  }
+  useEffect(() => trackSection(offset.current), [titles])
   const hasSidebar = sidebar && !focus
   const parent = file.id.split(/[/\\]/).at(-2)
-  const showOutline = outline && !focus && titles.length > 0
-  const paths =
-    finder === '最近打开'
+  const showOutline = outline && !focus && !narrow && titles.length > 0
+  const paths = !finder
+    ? []
+    : finder === '最近打开'
       ? recent
       : finder === '收藏'
         ? stars
@@ -482,6 +566,10 @@ export default function App() {
                     <Zap />
                     快速打开<kbd>{mod}K</kbd>
                   </button>
+                  <button onClick={() => setSearching(true)}>
+                    <SearchCode />
+                    全文搜索<kbd>{mod}⇧F</kbd>
+                  </button>
                   <button onClick={() => setFinder('最近打开')}>
                     <Clock3 />
                     最近打开
@@ -514,7 +602,7 @@ export default function App() {
           )}
           {hasSidebar && <Separator className="divider" />}
           <Panel id="main" minSize="360px">
-            <main className={'canvas' + (!hasSidebar ? ' full' : '')}>
+            <main ref={canvas} className={'canvas' + (!hasSidebar ? ' full' : '')}>
               <header data-tauri-drag-region>
                 {!hasSidebar && !focus && (
                   <IconButton title="展开侧栏" icon={PanelLeft} onClick={() => setSidebar(true)} />
@@ -555,7 +643,11 @@ export default function App() {
                     <IconButton
                       title="文档大纲"
                       icon={PanelRight}
-                      onClick={() => setOutline(!outline)}
+                      onClick={() =>
+                        narrow || !titles.length || floating
+                          ? setFloating(!floating)
+                          : setOutline(!outline)
+                      }
                     />
                   )}
                   <Menu label="更多" items={more}>
@@ -570,28 +662,27 @@ export default function App() {
                   viewRef={view}
                   source={source}
                   onEdit={onEdit}
-                  onAnalyze={setStats}
-                  onActive={setOffset}
+                  restore={restoreEditor.current}
+                  line={openLine.current}
+                  onActive={trackSection}
                   onImage={(blob) => insertImage(blob).catch(report)}
                 />
                 {showOutline && (
-                  <aside className="outline">
-                    <div>文档大纲</div>
-                    {titles.map((h) => (
-                      <button
-                        key={h.from}
-                        className={'ellipsis' + (current === h ? ' current' : '')}
-                        style={{ paddingLeft: 18 + Math.max(0, h.level - 2) * 12 }}
-                        onClick={() => jump(view.current!, h)}
-                      >
-                        {h.title}
-                      </button>
-                    ))}
-                  </aside>
+                  <Outline titles={titles} active={section} select={(h) => jump(view.current!, h)} />
+                )}
+                {floating && (
+                  <Outline
+                    titles={stats?.headings ?? []}
+                    close={() => setFloating(false)}
+                    select={(h) => {
+                      setFloating(false)
+                      jump(view.current!, h)
+                    }}
+                  />
                 )}
               </section>
               <footer>
-                <span>{stats.chars.toLocaleString()} 字</span>
+                <span>{stats ? stats.chars.toLocaleString() + ' 字' : '…'}</span>
                 <i>·</i> UTF-8 <i>·</i>
                 <button
                   aria-label={source ? '切换即时排版' : '切换源码模式'}
@@ -604,6 +695,16 @@ export default function App() {
             </main>
           </Panel>
         </Group>
+        {searching && (
+          <WorkspaceSearch
+            folder={folder}
+            close={() => setSearching(false)}
+            select={(hit) => {
+              setSearching(false)
+              openId(hit.id, undefined, hit.line)
+            }}
+          />
+        )}
         {finder && (
           <Finder
             title={finder}

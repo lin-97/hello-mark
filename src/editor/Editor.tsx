@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { EditorState, Prec, type Text } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { search, searchKeymap } from '@codemirror/search'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
@@ -11,7 +11,7 @@ import { tags } from '@lezer/highlight'
 import { Bold, Code, Italic, Link, Strikethrough } from 'lucide-react'
 import { live, mode } from './live'
 import { desktop, type FileData } from '../files'
-import { analyze, type Heading } from '../document'
+import type { Heading } from '../document'
 import './editor.css'
 
 const markdownStyle = HighlightStyle.define([
@@ -54,12 +54,18 @@ const actions = [
   ['链接', Link, '[', '](https://)'],
 ] as const
 
+export function captureSession(view: EditorView) {
+  const { doc, selection } = view.state
+  return { doc, selection, history: view.state.field(historyField), scroll: view.scrollSnapshot() }
+}
+
 type Props = {
   file: FileData
   source: boolean
   viewRef: React.RefObject<EditorView | null>
   onEdit: (doc: Text) => void
-  onAnalyze: (stats: ReturnType<typeof analyze>) => void
+  restore?: ReturnType<typeof captureSession>
+  line?: number
   onActive: (offset: number) => void
   onImage: (blob: File) => void
 }
@@ -69,21 +75,15 @@ export function Editor(props: Props) {
   const latest = useRef(props)
   latest.current = props
   const [tool, setTool] = useState<{ left: number; top: number } | null>(null)
-  const { file, source, viewRef } = props
+  const { file, source, viewRef, restore } = props
 
   useLayoutEffect(() => {
-    let timer = 0
     let frame = 0
     function refresh(view: EditorView) {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const { from, to, empty } = view.state.selection.main
-        const top = view.scrollDOM.getBoundingClientRect().top
-        const at = view.posAtCoords(
-          { x: view.contentDOM.getBoundingClientRect().left + 12, y: top + 70 },
-          false,
-        )
-        latest.current.onActive(at)
+        latest.current.onActive(view.lineBlockAtHeight(view.scrollDOM.scrollTop + 70).from)
         if (empty || latest.current.source || !view.hasFocus) {
           setTool(null)
           return
@@ -94,6 +94,7 @@ export function Editor(props: Props) {
           setTool(null)
           return
         }
+        const top = view.scrollDOM.getBoundingClientRect().top
         setTool({
           left: Math.max(100, Math.min(innerWidth - 100, (a.left + b.right) / 2)),
           top: a.top > top + 45 ? a.top - 42 : b.bottom + 5,
@@ -101,9 +102,11 @@ export function Editor(props: Props) {
       })
     }
     const state = EditorState.create({
-      doc: file.text,
+      doc: restore?.doc ?? file.text,
+      selection: restore?.selection,
       extensions: [
         history(),
+        restore ? historyField.init(() => restore.history) : [],
         EditorView.lineWrapping,
         placeholder('开始写作…'),
         EditorView.contentAttributes.of({ 'aria-label': 'Markdown 编辑区', spellcheck: 'false' }),
@@ -133,14 +136,7 @@ export function Editor(props: Props) {
         }),
         mode.of(source ? sourceMode : live(file.id)),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            latest.current.onEdit(update.state.doc)
-            clearTimeout(timer)
-            timer = window.setTimeout(
-              () => latest.current.onAnalyze(analyze(update.state.doc.toString())),
-              350,
-            )
-          }
+          if (update.docChanged) latest.current.onEdit(update.state.doc)
           if (update.selectionSet || update.docChanged || update.focusChanged || update.viewportChanged)
             refresh(update.view)
         }),
@@ -160,12 +156,16 @@ export function Editor(props: Props) {
         }),
       ],
     })
-    const view = new EditorView({ state, parent: parent.current! })
+    const view = new EditorView({
+      state,
+      parent: parent.current!,
+      scrollTo: props.line ? undefined : restore?.scroll,
+    })
     viewRef.current = view
+    if (props.line) jumpToLine(view, props.line)
     view.focus()
     refresh(view)
     return () => {
-      clearTimeout(timer)
       cancelAnimationFrame(frame)
       viewRef.current = null
       view.destroy()
@@ -202,6 +202,12 @@ export function Editor(props: Props) {
       )}
     </div>
   )
+}
+
+export function jumpToLine(view: EditorView, line: number) {
+  const anchor = view.state.doc.line(Math.min(line, view.state.doc.lines)).from
+  view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
+  view.focus()
 }
 
 export function jump(view: EditorView, heading: Heading) {
