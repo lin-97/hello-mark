@@ -107,6 +107,19 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- bundle --ci --config src-tauri/tauri.updater.conf.json --bundles ${{ matrix.release }}
+      - name: 验证磁盘映像和更新包内的 macOS 应用签名
+        if: runner.os == 'macOS'
+        working-directory: src-tauri/target/release/bundle
+        run: |
+          mount="$RUNNER_TEMP/hellomark-dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dmg/*.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          codesign --verify --deep --strict --verbose=2 "$mount/HelloMark.app"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tar -xzf macos/HelloMark.app.tar.gz -C "$RUNNER_TEMP"
+            codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/HelloMark.app"
+            cmp "$mount/HelloMark.app/Contents/MacOS/hellomark" "$RUNNER_TEMP/HelloMark.app/Contents/MacOS/hellomark"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HelloMark-${{ matrix.platform }}

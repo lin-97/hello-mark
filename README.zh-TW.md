@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#下載與安裝">下載 1.1.0</a> ·
+  <a href="#下載與安裝">下載 1.1.1</a> ·
   <a href="#試寫一篇筆記">開始試寫</a> ·
   <a href="#快速鍵">快速鍵</a> ·
   <a href="#本機開發">本機開發</a> ·
@@ -28,18 +28,20 @@
 
 ## 下載與安裝
 
-請依作業系統選擇 [HelloMark 1.1.0](https://github.com/lin-97/hello-mark/releases/tag/v1.1.0) 安裝檔。應用程式介面與內建範例使用簡體中文。
+請依作業系統選擇 [HelloMark 1.1.1](https://github.com/lin-97/hello-mark/releases/tag/v1.1.1) 安裝檔。應用程式介面與內建範例使用簡體中文。
 
 | 系統 | 下載 | 安裝方法 |
 | --- | --- | --- |
-| Windows x64 | [下載 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_x64-setup.exe) | 執行安裝程式 |
-| macOS Apple Silicon | [下載 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_aarch64.dmg) | 開啟磁碟映像檔，將 HelloMark 拖到「應用程式」 |
-| Linux x64（Debian / Ubuntu） | [下載 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_amd64.deb) | 使用系統的套件管理工具安裝 |
-| Linux x64 | [下載 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_amd64.AppImage) | 授予檔案執行權限後開啟 |
+| Windows x64 | [下載 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_x64-setup.exe) | 執行安裝程式 |
+| macOS Apple Silicon | [下載 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_aarch64.dmg) | 開啟磁碟映像檔，將 HelloMark 拖到「應用程式」 |
+| Linux x64（Debian / Ubuntu） | [下載 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_amd64.deb) | 使用系統的套件管理工具安裝 |
+| Linux x64 | [下載 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_amd64.AppImage) | 授予檔案執行權限後開啟 |
 
-可使用 [SHA-256 校驗碼](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/SHA256SUMS.txt) 核對下載的檔案。本版未使用發行者憑證簽署，也未經 macOS 公證。若 Windows 缺少 WebView2 Runtime，首次安裝時需要連網。
+可使用 [SHA-256 校驗碼](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/SHA256SUMS.txt) 核對下載的檔案。本版未使用發行者憑證簽署，也未經 macOS 公證。若 Windows 缺少 WebView2 Runtime，首次安裝時需要連網。
 
-**桌面版更新**　1.0.0 使用者需手動安裝 1.1.0。之後可在「设置」中檢查 GitHub 上的穩定版。下載並驗證簽章後，儲存文件並選擇「安装并重启」。也可以關閉啟動時自動檢查。[發行維護說明](docs/desktop-updates.md)
+**macOS**　若 1.1.0 顯示「已損毀」，請下載 1.1.1 的 DMG，替換「應用程式」內的 HelloMark。新版已修復 App 簽章。若系統仍無法驗證開發者，請核對下載來源和 SHA-256，參閱 [Apple 的說明](https://support.apple.com/zh-tw/102445)。
+
+**桌面版更新**　1.0.0 使用者需手動安裝 1.1.1。之後可在「设置」中檢查 GitHub 上的穩定版。下載並驗證簽章後，儲存文件並選擇「安装并重启」。也可以關閉啟動時自動檢查。[發行維護說明](docs/desktop-updates.md)
 
 ## 試寫一篇筆記
 
