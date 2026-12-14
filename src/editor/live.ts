@@ -14,7 +14,7 @@ import {
   type DecorationSet,
 } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { CodeBlock, Picture, TaskBox } from './widgets'
+import { CodeBlock, CopyFence, Picture, TaskBox } from './widgets'
 import { TableBlock } from './TableBlock'
 import { isLocal } from '../files'
 
@@ -54,18 +54,35 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         if (!active(a, b)) hide(a, Math.min(prefix.to + 1, b))
       } else if (name === 'FencedCode') {
         const closing = node.lastChild
-        if (
-          active(a, b) ||
-          !closing ||
-          closing.name !== 'CodeMark' ||
-          closing.from === a ||
-          doc.lineAt(a).from !== a
-        ) {
-          const first = Math.max(doc.lineAt(a).number, doc.lineAt(from).number)
-          const last = Math.min(doc.lineAt(b).number, doc.lineAt(to).number)
-          for (let i = first; i <= last; i++) lineStyle(doc.line(i).from, 'md-code-line')
+        const opening = doc.lineAt(a)
+        const lastLine = doc.lineAt(b).number
+        const lines = lastLine - opening.number
+        const windowed = lines > 160 || b - a > 16000
+        const complete = closing?.name === 'CodeMark' && closing.from !== a && opening.from === a
+        const preview = complete && !active(a, b)
+        if (windowed || !preview) {
+          const first = Math.max(opening.number, doc.lineAt(from).number)
+          const last = Math.min(lastLine, doc.lineAt(to).number)
+          for (let i = first; i <= last; i++) {
+            const line = doc.line(i)
+            const edge = i === opening.number || i === lastLine
+            if (!windowed || !complete || (edge && !preview)) lineStyle(line.from, 'md-code-line')
+            else if (edge) {
+              lineStyle(line.from, 'md-code-cap')
+              if (i === opening.number) {
+                marks.push(Decoration.replace({ widget: new CopyFence(lines) }).range(a, opening.to))
+              } else hide(line.from, line.to)
+            } else {
+              marks.push(
+                Decoration.line({
+                  class: 'md-code-line md-numbered',
+                  attributes: { 'data-line': String(i - opening.number) },
+                }).range(line.from),
+              )
+            }
+          }
         } else {
-          const first = doc.lineAt(a).to + 1
+          const first = opening.to + 1
           const fence = doc.sliceString(a, b)
           const end = Math.max(first, doc.lineAt(closing.from).from - 1)
           const widget = new CodeBlock(fence, first - a, end - a, node.toTree())

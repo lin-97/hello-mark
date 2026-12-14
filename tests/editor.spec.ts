@@ -382,19 +382,26 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
         unregisterCallback: () => {},
         invoke: async (
           cmd: string,
-          args: { revision?: string; document?: string; extension?: string },
+          args: { revision?: string },
+          options: { headers: Record<string, string> },
         ) => {
           if (cmd === 'take_open_file') return '/workspace/图片.md'
           if (cmd === 'read_document') {
             calls.push(cmd + ':' + (args.revision ?? 'initial'))
-            if (args.revision === 'r1') return null
-            return {
-              text: '# 图片测试\n\n' + '文字\n\n'.repeat(80) + '![图](assets/a.png)\n\n结尾',
-              revision: 'r1',
-            }
+            if (args.revision === 'a'.repeat(64)) return new ArrayBuffer(0)
+            const text =
+              '\ufeff# 图片测试\r\n\r\n' + '文字\r\n\r\n'.repeat(80) + '![图](assets/a.png)\r\n\r\n结尾'
+            return new TextEncoder().encode('a'.repeat(64) + text).buffer
           }
           if (cmd === 'save_image') {
-            calls.push([cmd, args.document, args.extension].join(':'))
+            if (!(args instanceof ArrayBuffer) || !args.byteLength) throw Error('Expected image bytes')
+            calls.push(
+              [
+                cmd,
+                decodeURIComponent(options.headers['x-document']),
+                options.headers['x-extension'],
+              ].join(':'),
+            )
             return 'assets/pasted.png'
           }
           if (cmd === 'read_image') {
@@ -415,7 +422,7 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
   await expect(page.locator('.md-h1')).toHaveText('图片测试')
   const calls = () => page.evaluate(() => (window as Window & { calls: string[] }).calls)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await expect.poll(calls).toContain('read_document:r1')
+  await expect.poll(calls).toContain('read_document:' + 'a'.repeat(64))
   expect(await calls()).not.toContain('read_image')
   await page.keyboard.press('ControlOrMeta+End')
   const image = page.locator('img.md-picture')
@@ -598,4 +605,218 @@ test('theme follows the system, supports overrides and restores the selected mod
   await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+Shift+t')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(canvas).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+})
+
+test('large tables window rows while preserving IME, navigation and edits at both ends', async ({
+  page,
+}) => {
+  const table =
+    '| ID | 名称 |\n|---|---|\n' +
+    Array.from({ length: 1000 }, (_, i) => '| ' + i + ' | 原文 |').join('\n')
+  await (
+    await openFileChooser(page)
+  ).setFiles({
+    name: '长表.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# 表格\n\n' + table + '\n\n结尾'),
+  })
+  const scroll = page.locator('.table-scroll')
+  const cell = (index: number, column: number) =>
+    page.locator('tr[data-row="' + index + '"] [aria-colindex="' + column + '"]')
+  await cell(2, 2).click()
+  const input = page.locator('table input')
+  await expect(input).toBeFocused()
+  await input.selectText()
+  await page.keyboard.insertText('开始')
+  await page.keyboard.press('Tab')
+  await expect(input).toHaveValue('1')
+  await input.evaluate((el) =>
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })),
+  )
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await expect(cell(1001, 2)).toBeInViewport()
+  await expect(input).toBeFocused()
+  await input.evaluate((el) =>
+    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })),
+  )
+  expect(await page.locator('table tr').count()).toBeLessThan(36)
+  await cell(1001, 2).click()
+  await input.selectText()
+  await page.keyboard.insertText('收尾')
+  await page.keyboard.press('Tab')
+  await expect(input).toHaveAccessibleName('表格第1001行第1列')
+  await page.keyboard.insertText('追加')
+  await input.click({ button: 'right' })
+  await page.getByRole('button', { name: '在右侧插入列' }).click()
+  await expect(page.locator('table th')).toHaveCount(3)
+  const download = page.waitForEvent('download')
+  await page.keyboard.press('ControlOrMeta+s')
+  const content = await readFile(await (await download).path(), 'utf8')
+  expect(content).toContain('| 0 |  | 开始 |')
+  expect(content).toContain('| 999 |  | 收尾 |\n| 追加 |  |  |\n\n结尾')
+})
+
+test('windowed code keeps line numbers, syntax highlighting, full copy and undo', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const body = Array.from({ length: 5000 }, (_, i) => 'const n' + i + ' = ' + i + ' // 变量').join('\n')
+  const text = '# 片段\n\n正文\n\n```ts\n' + body + '\n```\n\n## 结尾'
+  await (
+    await openFileChooser(page)
+  ).setFiles({ name: '代码.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  await expect(page.locator('.md-numbered .syntax-keyword').first()).toHaveText('const')
+  await expect(page.locator('.md-numbered').first()).toHaveAttribute('data-line', '1')
+  await page.locator('.cm-line').filter({ hasText: '正文' }).click()
+  await page.keyboard.insertText('前文改动')
+  await page.getByRole('button', { name: '复制代码' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(body)
+  const first = page.locator('.md-numbered').first()
+  await first.click()
+  await page.keyboard.press('Home')
+  await page.keyboard.insertText('//')
+  await expect(first.locator('.syntax-comment')).toHaveText('//const n0 = 0 // 变量')
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(first.locator('.syntax-keyword')).toHaveText('const')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+End')
+  await expect(page.locator('.md-h2')).toHaveText('结尾')
+  await expect(page.locator('.md-numbered').last()).toHaveAttribute('data-line', '5000')
+  await expect(page.locator('.md-numbered').last().locator('.syntax-keyword')).toHaveText('const')
+})
+
+test('very large fences highlight the last line after rapid edits and scrolling', async ({ page }) => {
+  const body = 'const abc = f(1024) // 变量\n'.repeat(50000)
+  await (
+    await openFileChooser(page)
+  ).setFiles({
+    name: '大代码块.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# 代码\n\n```ts\n' + body + '```\n\n## 结束'),
+  })
+  const first = page.locator('.md-numbered').first()
+  await expect(first.locator('.syntax-keyword')).toHaveText('const')
+  await first.click()
+  await page.keyboard.press('Home')
+  await page.keyboard.insertText('/')
+  await page.keyboard.insertText('/')
+  await expect(first.locator('.syntax-comment')).toHaveText('//const abc = f(1024) // 变量')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+End')
+  const last = page.locator('.md-numbered[data-line="50000"]')
+  await expect(last).toBeInViewport()
+  await expect(last.locator('.syntax-keyword')).toHaveText('const', { timeout: 12000 })
+  expect(await page.locator('.cm-editor *').count()).toBeLessThan(1500)
+})
+
+test('incremental drafts recover successive changes to a large document and clear on save', async ({
+  page,
+}) => {
+  const text = '# 草稿\n\n' + '长文正文\n'.repeat(110000)
+  await (
+    await openFileChooser(page)
+  ).setFiles({ name: '草稿.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  await page.locator('.md-h1').first().click()
+  await page.keyboard.press('End')
+  const count = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const db = indexedDB.open('hellomd')
+          db.onsuccess = () => {
+            const request = db.result.transaction('draft').objectStore('draft').count()
+            request.onsuccess = () => {
+              resolve(request.result)
+              db.result.close()
+            }
+          }
+        }),
+    )
+  for (const [i, chars] of ['A', 'B', 'C'].entries()) {
+    await page.keyboard.insertText(chars)
+    await expect.poll(count).toBe(i + 1)
+  }
+  await page.reload()
+  await expect(page.locator('.md-h1').first()).toContainText('草稿ABC')
+  const download = page.waitForEvent('download')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+s')
+  expect(await readFile(await (await download).path(), 'utf8')).toBe(text.replace('草稿', '草稿ABC'))
+  await expect.poll(count).toBe(0)
+})
+
+test('first desktop save moves pasted images only, preserves the original on undo and cancels stale search', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const calls: string[] = []
+    Object.assign(window, {
+      isTauri: true,
+      calls,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' } },
+        transformCallback: () => 1,
+        unregisterCallback: () => {},
+        invoke: async (
+          cmd: string,
+          args: Record<string, unknown>,
+          options: { headers: Record<string, string> },
+        ) => {
+          if (cmd === 'take_open_file' || cmd === 'plugin:updater|check') return null
+          if (cmd === 'plugin:dialog|save') return '/workspace/笔记.md'
+          if (cmd === 'plugin:dialog|open') return '/workspace'
+          if (cmd === 'save_image') {
+            calls.push('image:' + decodeURIComponent(options.headers['x-document']))
+            return 'assets/screenshot.png'
+          }
+          if (cmd === 'read_image') return new ArrayBuffer(0)
+          if (cmd === 'save_document') {
+            calls.push(String(args.text))
+            return 'r1'
+          }
+          if (cmd === 'list_folder') return []
+          if (cmd === 'search_folder') {
+            calls.push('search:' + args.requestId)
+            return new Promise(() => {})
+          }
+          if (cmd === 'cancel_search') calls.push('cancel:' + args.requestId)
+          return 1
+        },
+      },
+    })
+  })
+  await page.reload()
+  await expect(page.locator('.cm-placeholder')).toBeVisible()
+  const original = '![原图](data:image/png;base64,AAAA)'
+  await page.keyboard.insertText(original + '\n\n')
+  const png = await pasteImage(page)
+  await expect(page.locator('img.md-picture')).toHaveCount(2)
+  const calls = () => page.evaluate(() => (window as Window & { calls: string[] }).calls)
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect
+    .poll(calls)
+    .toEqual(['image:/workspace/笔记.md', original + '\n\n![截图.png](assets/screenshot.png)'])
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(page.locator('img.md-picture').last()).toHaveAttribute(
+    'src',
+    'data:image/png;base64,' + png,
+  )
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await page.keyboard.press('ControlOrMeta+Shift+o')
+  await expect(page.locator('.cm-placeholder')).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+Shift+f')
+  const field = page.getByPlaceholder('搜索 Markdown 正文')
+  await field.fill('搜索')
+  await expect.poll(calls).toContain('search:1')
+  await field.fill('新词')
+  await expect.poll(calls).toContain('cancel:1')
+  await expect.poll(calls).toContain('search:2')
+  await page.keyboard.press('Escape')
+  await expect.poll(calls).toContain('cancel:2')
+  await page.getByRole('button', { name: /设置/ }).click()
+  await page.getByLabel('首次保存时将粘贴的图片存入 assets 文件夹').uncheck()
+  await page.getByRole('button', { name: '完成' }).click()
+  await pasteImage(page)
+  await expect(page.locator('img.md-picture')).toHaveCount(1)
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+s')
+  await expect.poll(calls).toContain('![截图.png](data:image/png;base64,' + png + ')')
+  expect((await calls()).filter((call) => call.startsWith('image:'))).toHaveLength(1)
 })

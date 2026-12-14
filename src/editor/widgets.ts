@@ -113,6 +113,38 @@ export class Picture extends WidgetType {
   }
 }
 
+function copyCode(read: () => string) {
+  const copy = document.createElement('button')
+  copy.className = 'copy-code'
+  copy.title = '复制代码'
+  copy.setAttribute('aria-label', copy.title)
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(read())
+    copy.classList.add('copied')
+    setTimeout(() => copy.classList.remove('copied'), 1200)
+  }
+  return copy
+}
+
+// Large fences stay in CodeMirror's virtualized document. Only materialize
+// the entire body when the user actually copies it.
+export class CopyFence extends WidgetType {
+  constructor(readonly lines: number) {
+    super()
+  }
+  eq(other: CopyFence) {
+    return this.lines === other.lines
+  }
+  toDOM(view: EditorView) {
+    const button = copyCode(() => {
+      const { doc } = view.state
+      const first = doc.lineAt(view.posAtDOM(button))
+      return doc.sliceString(first.to + 1, doc.line(first.number + this.lines - 1).to)
+    })
+    return button
+  }
+}
+
 export class CodeBlock extends WidgetType {
   constructor(
     readonly fence: string,
@@ -154,15 +186,7 @@ export class CodeBlock extends WidgetType {
       this.start,
       this.end,
     )
-    const copy = block.appendChild(document.createElement('button'))
-    copy.className = 'copy-code'
-    copy.title = '复制代码'
-    copy.setAttribute('aria-label', copy.title)
-    copy.onclick = async () => {
-      await navigator.clipboard.writeText(this.fence.slice(this.start, this.end))
-      copy.classList.add('copied')
-      setTimeout(() => copy.classList.remove('copied'), 1200)
-    }
+    block.appendChild(copyCode(() => this.fence.slice(this.start, this.end)))
     return block
   }
 }

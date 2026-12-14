@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { EditorState, Prec } from '@codemirror/state'
+import { EditorState, Prec, Text } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, placeholder, type ViewUpdate } from '@codemirror/view'
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { search, searchKeymap } from '@codemirror/search'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { languages } from '@codemirror/language-data'
-import { codeHighlight } from './highlight'
+import { cancelHighlight, codeHighlight, fencedLanguage } from './highlight'
 import { tags } from '@lezer/highlight'
 import { Bold, Code, Italic, Link, Strikethrough } from 'lucide-react'
 import { live, mode } from './live'
+import { liveTables } from './TableBlock'
 import type { FileData } from '../files'
 import type { Heading } from '../document'
 import './editor.css'
@@ -42,10 +42,19 @@ export function format(view: EditorView, left: string, right = left) {
 }
 
 const sourceMode = [
+  markdown({ base: markdownLanguage, codeLanguages: fencedLanguage }),
   lineNumbers(),
   syntaxHighlighting(markdownStyle),
   EditorView.editorAttributes.of({ class: 'source-mode' }),
 ]
+const liveMarkdown = markdown({
+  base: markdownLanguage,
+  codeLanguages: fencedLanguage,
+  extensions: liveTables,
+})
+function editorMode(source: boolean, path: string) {
+  return source ? sourceMode : [liveMarkdown, live(path)]
+}
 const actions = [
   ['加粗', Bold, '**'],
   ['斜体', Italic, '*'],
@@ -104,7 +113,8 @@ export function Editor(props: Props) {
       })
     }
     const state = EditorState.create({
-      doc: restore?.doc ?? file.text,
+      // File input has already been normalized to LF in decodeText.
+      doc: restore?.doc ?? Text.of(file.text.split('\n')),
       selection: restore?.selection,
       extensions: [
         history(),
@@ -112,7 +122,6 @@ export function Editor(props: Props) {
         EditorView.lineWrapping,
         placeholder('开始写作…'),
         EditorView.contentAttributes.of({ 'aria-label': 'Markdown 编辑区', spellcheck: 'false' }),
-        markdown({ base: markdownLanguage, codeLanguages: languages }),
         syntaxHighlighting(codeHighlight),
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
         Prec.highest(
@@ -136,9 +145,12 @@ export function Editor(props: Props) {
           close: '关闭',
           'Go to line': '跳转到行',
         }),
-        mode.of(source ? sourceMode : live(file.id)),
+        mode.of(editorMode(source, file.id)),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) latest.current.onEdit(update)
+          if (update.docChanged) {
+            cancelHighlight(update.startState.doc)
+            latest.current.onEdit(update)
+          }
           if (update.selectionSet || update.docChanged || update.focusChanged || update.viewportChanged)
             refresh(update.view)
         }),
@@ -175,6 +187,7 @@ export function Editor(props: Props) {
     refresh(view)
     return () => {
       cancelAnimationFrame(frame)
+      cancelHighlight(view.state.doc)
       viewRef.current = null
       view.destroy()
     }
@@ -186,7 +199,7 @@ export function Editor(props: Props) {
     previous.current = { source, path: file.id }
     const view = viewRef.current!
     view.dispatch({
-      effects: [view.scrollSnapshot(), mode.reconfigure(source ? sourceMode : live(file.id))],
+      effects: [view.scrollSnapshot(), mode.reconfigure(editorMode(source, file.id))],
     })
     setTool(null)
     view.focus()

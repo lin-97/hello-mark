@@ -89,6 +89,26 @@
 .md-code-line {
   padding: 1px 15px !important;
 }
+.md-numbered {
+  position: relative;
+  padding-left: 6.2em !important;
+}
+.md-numbered::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: 5em;
+  text-align: right;
+  color: var(--faint);
+  font-size: 0.9em;
+  user-select: none;
+}
+.md-code-cap {
+  background: var(--subtle);
+  position: relative;
+  line-height: 12px;
+  z-index: 1;
+}
 .md-list {
   line-height: 2;
 }
@@ -223,6 +243,29 @@
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+.windowed .table-scroll {
+  max-height: min(55vh, 480px);
+  overflow-anchor: none;
+}
+.windowed table {
+  table-layout: fixed;
+}
+.windowed tr[data-row] {
+  height: 2.6em;
+}
+.table-widget.windowed th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.windowed .cell-text:not([hidden]) {
+  display: block;
+  padding: 0 15px;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  cursor: text;
 }
 .table-widget table {
   width: 100%;

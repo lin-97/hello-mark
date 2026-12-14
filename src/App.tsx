@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Text, ChangeDesc } from '@codemirror/state'
+import { ChangeSet, type Text } from '@codemirror/state'
 import { isolateHistory } from '@codemirror/commands'
 import { EditorView, type ViewUpdate } from '@codemirror/view'
 import { openSearchPanel } from '@codemirror/search'
@@ -72,9 +72,10 @@ const themes = [
   { id: 'system', name: '跟随系统', icon: Monitor },
 ] as const
 type Theme = (typeof themes)[number]['id']
-const defaultPrefs = { size: 17, width: 760, leading: 1.75, theme: 'system' as Theme }
+const defaultPrefs = { size: 17, width: 760, leading: 1.75, theme: 'system' as Theme, saveImages: true }
 const initial = blank()
 type Prompt = { title: string; message: string; actions: Action[] }
+type EditBatch = { before: Text; changes: ChangeSet }
 
 export default function App() {
   const view = useRef<EditorView | null>(null)
@@ -94,7 +95,9 @@ export default function App() {
   const worker = useRef<Worker | null>(null)
   const revision = useRef(0)
   const analysisTimer = useRef(0)
-  const pending = useRef<{ before: Text; changes: ChangeDesc } | null>(null)
+  const pending = useRef<EditBatch | null>(null)
+  const draftBatch = useRef<EditBatch | null>(null)
+  const pasted = useRef(new Map<string, File>())
   const [sidebar, setSidebar] = useState(innerWidth >= 850)
   const [outline, setOutline] = useState(true)
   const [floating, setFloating] = useState(false)
@@ -178,6 +181,8 @@ export default function App() {
     clearTimeout(draftTimer.current)
     clearTimeout(analysisTimer.current)
     pending.current = null
+    draftBatch.current = null
+    pasted.current.clear()
     const old = active.current
     const editor = view.current
     if (
@@ -220,19 +225,25 @@ export default function App() {
     const id = ++revision.current
     clearTimeout(analysisTimer.current)
     clearTimeout(draftTimer.current)
-    if (pending.current) pending.current.changes = pending.current.changes.composeDesc(changes)
+    if (pending.current) pending.current.changes = pending.current.changes.compose(changes)
     else pending.current = { before: startState.doc, changes }
     analysisTimer.current = window.setTimeout(() => {
       const batch = pending.current!
       pending.current = null
+      if (draftBatch.current)
+        draftBatch.current.changes = draftBatch.current.changes.compose(batch.changes)
+      else draftBatch.current = batch
       worker.current!.postMessage({ revision: id, ...analysisInput(batch.before, doc, batch.changes) })
     }, 100)
     draftTimer.current = window.setTimeout(() => {
-      setDraft(changed ? { ...active.current, text: doc.toString() } : null).catch(report)
+      const batch = draftBatch.current!
+      draftBatch.current = null
+      setDraft(changed ? { ...batch, file: active.current, doc } : null).catch(report)
     }, 700)
   }
   function discard() {
     clearTimeout(draftTimer.current)
+    draftBatch.current = null
     setDraft(null).catch(report)
   }
   async function save(as = false): Promise<boolean> {
@@ -242,9 +253,24 @@ export default function App() {
       return true
     }
     try {
-      const result = await writeFile(file, doc.toString(), as, folder)
-      if (!result) return false
-      saved.current = doc
+      const write = await writeFile(
+        file,
+        doc.toString(),
+        as,
+        folder,
+        prefs.saveImages ? pasted.current : undefined,
+      )
+      if (!write) return false
+      const { result, images } = write
+      const editor = view.current!
+      if (images.length) {
+        const changes = ChangeSet.of(images, doc.length)
+        if (editor.state.doc === doc) {
+          editor.dispatch({ changes, annotations: isolateHistory.of('full') })
+          saved.current = editor.state.doc
+        } else saved.current = changes.apply(doc)
+      } else saved.current = doc
+      pasted.current.clear()
       recovered.current = false
       active.current = result
       setFile(result)
@@ -253,7 +279,7 @@ export default function App() {
         ...prev,
         ids: prev.ids.map((v, i) => (i === prev.index ? result.id : v)),
       }))
-      const changed = !view.current!.state.doc.eq(doc)
+      const changed = !editor.state.doc.eq(saved.current)
       setDirty(changed)
       if (!changed) discard()
       if (folder && result.id !== file.id) refreshFolder()
@@ -356,6 +382,7 @@ export default function App() {
     const editor = view.current!
     const path = await imageSource(file.id, blob)
     if (view.current !== editor) return
+    if (desktop && !isLocal(file.id)) pasted.current.set(path, blob)
     const alt = blob.name.replace(/[\[\]\\\r\n]/g, '') || '图片'
     editor.dispatch({
       ...editor.state.replaceSelection('![' + alt + '](' + path + ')'),
@@ -850,6 +877,16 @@ export default function App() {
                 </span>
               </label>
             ))}
+            {desktop && (
+              <label className="update-preference">
+                <input
+                  type="checkbox"
+                  checked={prefs.saveImages}
+                  onChange={(event) => setPrefs({ ...prefs, saveImages: event.target.checked })}
+                />
+                首次保存时将粘贴的图片存入 assets 文件夹
+              </label>
+            )}
             {updates?.preference}
             <div className="modal-actions">
               <button onClick={() => setPrefs(defaultPrefs)}>恢复默认</button>

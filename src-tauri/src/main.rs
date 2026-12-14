@@ -6,7 +6,10 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_fs::FsExt;
@@ -29,9 +32,23 @@ async fn read_document(
     app: AppHandle,
     path: PathBuf,
     revision: Option<String>,
-) -> Result<Option<files::Document>, String> {
+) -> Result<tauri::ipc::Response, String> {
     check(&app, &path)?;
-    files::read(&path, revision.as_deref())
+    tauri::async_runtime::spawn_blocking(move || {
+        files::read(&path, revision.as_deref()).map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Default)]
+struct ActiveSearch(AtomicUsize);
+
+#[tauri::command]
+fn cancel_search(active: tauri::State<'_, ActiveSearch>, request_id: usize) {
+    let _ = active
+        .0
+        .compare_exchange(request_id, 0, Ordering::Relaxed, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -39,11 +56,21 @@ async fn search_folder(
     app: AppHandle,
     path: PathBuf,
     query: String,
+    request_id: usize,
 ) -> Result<Vec<files::Match>, String> {
     check(&app, &path)?;
+    app.state::<ActiveSearch>()
+        .0
+        .store(request_id, Ordering::Relaxed);
     tauri::async_runtime::spawn_blocking(move || {
         let scope = app.fs_scope();
-        files::search(&path, &query, |item| scope.is_allowed(item))
+        let active = app.state::<ActiveSearch>();
+        files::search(
+            &path,
+            &query,
+            |item| scope.is_allowed(item),
+            || active.0.load(Ordering::Relaxed) != request_id,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -77,14 +104,26 @@ async fn export_html(app: AppHandle, path: PathBuf, text: String) -> Result<(), 
 }
 
 #[tauri::command]
-async fn save_image(
-    app: AppHandle,
-    document: PathBuf,
-    bytes: Vec<u8>,
-    extension: String,
-) -> Result<String, String> {
+async fn save_image(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|s| s.to_str().ok())
+            .ok_or("图片参数无效")
+    };
+    let document = PathBuf::from(
+        percent_encoding::percent_decode_str(header("x-document")?)
+            .decode_utf8()
+            .map_err(|e| e.to_string())?
+            .as_ref(),
+    );
+    let extension = header("x-extension")?;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("图片数据无效".into());
+    };
     check(&app, &document)?;
-    if !matches!(extension.as_str(), "png" | "jpg" | "gif" | "webp") {
+    if !matches!(extension, "png" | "jpg" | "gif" | "webp") {
         return Err("暂不支持这种图片格式".into());
     }
     let dir = document.parent().ok_or("文件路径无效")?.join("assets");
@@ -94,7 +133,7 @@ async fn save_image(
         .suffix(&format!(".{extension}"))
         .tempfile_in(dir)
         .map_err(|e| e.to_string())?;
-    image.write_all(&bytes).map_err(|e| e.to_string())?;
+    image.write_all(bytes).map_err(|e| e.to_string())?;
     let (_, path) = image.keep().map_err(|e| e.to_string())?;
     Ok(format!(
         "assets/{}",
@@ -213,6 +252,7 @@ fn main() {
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(OpenFile::default())
+        .manage(ActiveSearch::default())
         .setup(|app| {
             if let Some(arg) = std::env::args_os().nth(1) {
                 if let Ok(file) = PathBuf::from(arg).canonicalize() {
@@ -224,6 +264,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_folder,
             search_folder,
+            cancel_search,
             read_document,
             save_document,
             export_html,
