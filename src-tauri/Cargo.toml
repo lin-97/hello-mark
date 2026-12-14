@@ -1,8 +1,9 @@
 [package]
-name = "hellomd"
+name = "hellomark"
 version = "0.2.1"
 edition = "2021"
-description = "HelloMD desktop Markdown editor"
+license = "MIT"
+description = "HelloMark desktop Markdown editor"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

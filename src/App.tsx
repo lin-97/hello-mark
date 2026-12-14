@@ -337,7 +337,7 @@ export default function App() {
     localStorage.setItem('recent', JSON.stringify(recent))
   }, [recent])
   useEffect(() => {
-    const title = (dirty ? '• ' : '') + nameOf(file.id) + ' — HelloMD'
+    const title = (dirty ? '• ' : '') + nameOf(file.id) + ' — HelloMark'
     document.title = title
     if (desktop) getCurrentWindow().setTitle(title).catch(report)
   }, [file.id, dirty])
@@ -557,8 +557,8 @@ export default function App() {
                       },
                     ]}
                   >
-                    <img src="/mark.svg" alt="" />
-                    HelloMD
+                    <img src="/mark.png" alt="" />
+                    HelloMark
                     <ChevronDown className="brand-chevron" />
                   </Menu>
                 </div>

@@ -150,13 +150,13 @@ fn desktop_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>>
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
     let application = Submenu::with_items(
         app,
-        "HelloMD",
+        "HelloMark",
         true,
         &[
-            &PredefinedMenuItem::about(app, Some("关于 HelloMD"), None)?,
+            &PredefinedMenuItem::about(app, Some("关于 HelloMark"), None)?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::hide(app, Some("隐藏 HelloMD"))?,
-            &PredefinedMenuItem::quit(app, Some("退出 HelloMD"))?,
+            &PredefinedMenuItem::hide(app, Some("隐藏 HelloMark"))?,
+            &PredefinedMenuItem::quit(app, Some("退出 HelloMark"))?,
         ],
     )?;
     let file = Submenu::with_items(
@@ -229,7 +229,7 @@ fn main() {
             take_open_file,
         ])
         .build(tauri::generate_context!())
-        .expect("failed to build HelloMD");
+        .expect("failed to build HelloMark");
     app.run(|_handle, _event| {
         if let tauri::RunEvent::ExitRequested { api, .. } = &_event {
             if let Some(window) = _handle.get_webview_window("main") {

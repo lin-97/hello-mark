@@ -1,4 +1,4 @@
-name: HelloMD 桌面构建
+name: HelloMark 桌面构建
 
 on:
   push:
@@ -96,7 +96,7 @@ jobs:
       - run: npm run tauri -- build --ci --bundles ${{ matrix.bundle }} -- --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: HelloMD-${{ matrix.platform }}
+          name: HelloMark-${{ matrix.platform }}
           path: src-tauri/target/release/bundle/${{ matrix.file }}
           if-no-files-found: error
           retention-days: 14

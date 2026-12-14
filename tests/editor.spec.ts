@@ -17,6 +17,8 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('renders the reference document and controls at desktop and compact widths', async ({ page }) => {
+  await expect(page).toHaveTitle('渲染引擎.md — HelloMark')
+  await expect(page.getByRole('button', { name: '文件菜单' })).toHaveText('HelloMark')
   await expect(page.locator('.file-row.selected')).toContainText('渲染引擎.md')
   await expect(page.locator('.task-box')).toHaveCount(2)
   await expect(page.locator('table td')).toHaveCount(9)
@@ -74,7 +76,7 @@ test('quick open, outline, search and settings', async ({ page }) => {
   await page.getByRole('button', { name: /快速打开/ }).click()
   await page.getByPlaceholder('搜索文件名或路径').fill('产品概述')
   await page.keyboard.press('Enter')
-  await expect(page.locator('.md-h1')).toHaveText('欢迎使用 HelloMD')
+  await expect(page.locator('.md-h1')).toHaveText('欢迎使用 HelloMark')
   await page.getByRole('button', { name: '管理文件' }).click()
   await page.getByRole('button', { name: '查找和替换' }).click()
   await expect(page.locator('.cm-search')).toBeVisible()

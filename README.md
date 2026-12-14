@@ -1,71 +1,118 @@
-# HelloMD
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="">
+</p>
 
-本地 Markdown 桌面编辑器，采用 Tauri 2、Rust、React 和 CodeMirror 6。界面使用中性灰，代码块按声明的语言加载本地语法解析器。
+<h1 align="center">HelloMark</h1>
 
-![HelloMD 桌面布局与代码高亮](docs/editor.png)
+<p align="center">
+  在本地写 Markdown，边写边看排版。<br>
+  适用于 macOS、Windows 和 Linux。
+</p>
 
-## 快速试写
+<p align="center">
+  <a href="#下载测试版">下载测试版</a> ·
+  <a href="#试写一篇笔记">上手试写</a> ·
+  <a href="#快捷键">快捷键</a> ·
+  <a href="#本地开发">本地开发</a> ·
+  <a href="LICENSE">MIT 许可</a>
+</p>
 
-启动后可以直接改写示例。示例首次保存时选择本地文件，内置原稿保留。左上角 HelloMD 菜单可打开已有 Markdown 或整个目录。
+![HelloMark 中的周末骑行日志，左侧是文件树，正文包含表格、代码和任务，右侧是文档大纲](docs/editor.png)
+
+## 下载测试版
+
+登录 GitHub，打开 [HelloMark 桌面构建](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml)，选择 `dev` 分支最近一次成功的推送记录。在页面底部的 **Artifacts** 下载对应压缩包，解压后安装。
+
+| 系统 | 下载项 | 安装文件 |
+| --- | --- | --- |
+| Windows x64 | `HelloMark-Windows-x64` | `.exe` |
+| macOS Apple Silicon | `HelloMark-macOS-arm64` | `.dmg` |
+| Linux x64（Debian / Ubuntu） | `HelloMark-Linux-x64` | `.deb` |
+
+测试包保留 14 天，未配置发布签名或 macOS 公证。Windows 首次安装时，若缺少 WebView2 Runtime，需要联网安装该组件。
+
+## 试写一篇笔记
+
+在左侧「写作示例」里打开 [周末骑行日志.md](src/guide/写作示例/周末骑行日志.md)，就能试用截图里的功能。首次保存时选择本地路径，内置示例会保留原样。
+
+1. **改一段路程。** 单击表格里的 `9 km` 直接修改，按 `Tab` 移到下一格。在最后一格按 `Tab` 可追加一行，右键可插入或删除行列、设置对齐方式。
+2. **查看 Markdown 源码。** 勾选一项出发前的任务，再点击右下角的源码按钮，查看对应的 `- [x]`。两种模式共用同一份文档和撤销历史。
+3. **编辑代码。** 单击代码块进入编辑，移出后恢复行号。代码围栏上标明 `ts`、`rust`、`python` 等语言即可使用对应的语法高亮。
+4. **找回一段文字。** 打开[工作区全文搜索](docs/workspace-search.png)，输入「码头」，按回车跳到匹配行。搜索范围是当前文件夹中已保存的 Markdown 文件，最多显示 100 条匹配行。
+
+### 长文与本地文件
+
+- 右侧大纲支持[按章节折叠](docs/folded-outline.png)。定位标题时也能找到折叠的子标题。[窄窗口](docs/compact.png)使用浮动大纲，正文宽度保持不变。
+- 同一窗口内重新打开最近 5 篇已保存的文档时，若文件内容未变，可恢复光标、滚动位置和撤销历史。
+- 编辑停顿后，当前文档的恢复草稿保存在本机。保存时保留 UTF-8 BOM 和原有换行格式，检测到磁盘文件已被修改时会提示处理。
+- 先保存文档，再粘贴 PNG、JPEG、GIF 或 WebP 图片。图片放在文档旁的 `assets` 目录。通过右上角「更多」导出 HTML 后，请将图片目录一起移动，保留相对路径。
+
+## 快捷键
 
 | 操作 | macOS | Windows / Linux |
 | --- | --- | --- |
-| 新建 | ⌘ N | Ctrl N |
-| 打开文档 / 文件夹 | ⌘ O / ⌘ ⇧ O | Ctrl O / Ctrl Shift O |
-| 保存 / 另存为 | ⌘ S / ⌘ ⇧ S | Ctrl S / Ctrl Shift S |
-| 快速打开 | ⌘ K | Ctrl K |
-| 定位标题 | ⌘ ⇧ K | Ctrl Shift K |
-| 工作区全文搜索 | ⌘ ⇧ F | Ctrl Shift F |
-| 查找替换 | ⌘ F | Ctrl F |
-| 即时排版 / 源码 | ⌘ / | Ctrl / |
-| 加粗 / 斜体 | ⌘ B / ⌘ I | Ctrl B / Ctrl I |
+| 新建文档 | ⌘ N | Ctrl + N |
+| 打开文件 / 文件夹 | ⌘ O / ⌘ ⇧ O | Ctrl + O / Ctrl + Shift + O |
+| 保存 / 另存为 | ⌘ S / ⌘ ⇧ S | Ctrl + S / Ctrl + Shift + S |
+| 按文件名快速打开 | ⌘ K | Ctrl + K |
+| 定位标题 | ⌘ ⇧ K | Ctrl + Shift + K |
+| 工作区全文搜索 | ⌘ ⇧ F | Ctrl + Shift + F |
+| 文内查找和替换 | ⌘ F | Ctrl + F |
+| 切换即时排版与源码 | ⌘ / | Ctrl + / |
+| 加粗 / 斜体 | ⌘ B / ⌘ I | Ctrl + B / Ctrl + I |
+| 显示或隐藏侧栏 | ⌘ ⇧ L | Ctrl + Shift + L |
 | 退出专注模式 | Esc | Esc |
 
-- 单击代码内容进入编辑，移动到块外恢复带行号的显示。围栏第一行建议写明语言，例如 `rust`、`js`、`python` 或 `go`。高亮不会写回 Markdown。
-- 单击表格单元格直接修改，Tab 和 Shift+Tab 在单元格间跳转。最后一格按 Tab 追加一行，⌘ / Ctrl + Enter 在下方插入一行，加 Shift 改为上方。右键菜单可增删行列、调整对齐。拖动表头右边缘调整当前显示宽度，列宽不写入 Markdown。点击复选框会修改对应的任务标记。
-- 桌面版支持粘贴 PNG、JPEG、GIF 和 WebP 图片，资源写入已保存文档旁的 `assets` 目录。导出 HTML 时保留图片相对路径，移动导出文件时请同时移动图片。
-- UTF-8 文档保存时保留 BOM 和原换行格式。对已有文件按内容指纹检查外部修改，同目录临时文件写完后再替换原件。编辑停顿后在本机保留当前文档的恢复草稿。
-- 快速打开按文件名与路径过滤已加载的文件和最近记录。[全文搜索](docs/workspace-search.png)在打开的目录中递归查找已保存的 Markdown 正文，最多显示 100 条匹配行。点击结果或按回车跳到对应行并选中首处匹配。
-- 右侧大纲可[折叠章节](docs/folded-outline.png)。定位标题时也能搜索已折叠的子标题。窄窗口点击右上角的大纲按钮打开浮动目录。
-- 窗口内保留最近 5 篇已保存文档的光标、滚动位置和撤销历史，重新打开时核对内容。放弃更改或关闭窗口后不恢复这部分编辑记录。
-- CodeMirror 在视口附近维护排版，按修改前后的 Markdown 区块更新。打开文档时 Web Worker 建立标题和代码围栏索引，后续编辑合并改动行，更新字数和大纲。长大纲只渲染可见区域附近的标题。桌面端图片进入视野后读取，保留最近的尺寸用于再次排版。
+## 本地开发
 
-## 开发与构建
+HelloMark 使用 Tauri 2 和 Rust 读写本地文件，界面由 React 和 CodeMirror 6 构建。编辑器只渲染视口附近的内容，Web Worker 按修改行更新字数和标题索引。
 
-准备 Node.js 24、Rust stable 和目标系统的 [Tauri 2 构建依赖](https://v2.tauri.app/start/prerequisites/)。使用 rustup 且未修改 shell 配置时，先运行 `source "$HOME/.cargo/env"`。
+准备 Node.js 24、Rust stable 和对应平台的 [Tauri 构建依赖](https://v2.tauri.app/start/prerequisites/)，然后运行以下命令。
 
 ```sh
+git clone https://github.com/lin-97/hello-mark.git
+cd hello-mark
 npm ci
 npm run desktop
 ```
 
-`npm run dev` 仅启动浏览器预览，保存行为为下载文件。文件监听、磁盘原位保存、图片资源和 HTML 导出需要桌面版。
+只调试界面时可运行 `npm run dev`。浏览器预览会将文件下载到本地。原位保存、文件监听、粘贴图片和导出 HTML 需要桌面版。
 
-| 构建目标 | 命令 |
+<details>
+<summary>构建安装包</summary>
+
+| 目标 | 命令 |
 | --- | --- |
-| 本机桌面应用 | `npm run package` |
-| macOS 应用 | `npm run tauri -- build --bundles app` |
-| Windows 原生环境 | `npm run tauri -- build --bundles nsis` |
-| macOS 上交叉构建 Windows x64 | 安装 `mingw-w64`、`makensis`，执行 `rustup target add x86_64-pc-windows-gnu`，再执行 `npm run package:win` |
+| 当前平台 | `npm run package` |
+| macOS | `npm run tauri -- build --bundles dmg` |
+| Windows | `npm run tauri -- build --bundles nsis` |
+| Linux | `npm run tauri -- build --bundles deb` |
 
-Windows 测试请分发 `bundle/nsis` 下的安装包。GNU 构建的应用还依赖同目录的 `WebView2Loader.dll`。缺少 Microsoft Edge WebView2 Runtime 的电脑需联网完成运行时安装。
+原生构建产物位于 `src-tauri/target/release/bundle/`。在 macOS 上交叉构建 Windows x64 时，先安装 `mingw-w64` 和 `makensis`，执行 `rustup target add x86_64-pc-windows-gnu`，再运行 `npm run package:win`。分发时请使用 NSIS 安装包，其中包含 GNU 构建所需的 `WebView2Loader.dll`。
 
-## 自动构建与测试包
+</details>
 
-向 `dev` 推送代码或提交以 `dev` 为目标的 PR 时，[GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) 会并行运行前端构建、单元测试、Chrome 回归、长文性能测试和 Rust 检查。
+<details>
+<summary>测试与性能测量</summary>
 
-推送到 `dev` 或在 Actions 页面点击 **Run workflow** 后，检查通过即在三个系统上分别打包。打开对应运行记录，在 **Artifacts** 下载 Windows x64（`.exe`）、macOS Apple Silicon（`.dmg`）或 Linux x64（`.deb`）测试包。产物保留 14 天，未配置发布证书或自动发布 Release。
-
-## 验证
+浏览器测试默认使用本机 Chrome。性能测试读取生产构建，请先完成第一步。
 
 ```sh
 npm run build
 npm test
 npm run test:ui
 npm run test:perf
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
 
-浏览器回归默认使用本机 Chrome，覆盖灰阶布局、表格、任务、模式切换、草稿恢复、文件保真、长文编辑和代码高亮。另见 [窄窗口截图](docs/compact.png)。
+[长文测试](tests/performance.mjs) 分别打开 1.14 MB 和 10.8 MB 的文档，每篇输入 5 次，间隔 950 毫秒。`statsMs` 是从输入到字数更新的耗时，包含等待停笔的时间。`tasks` 记录主线程长任务。测试范围不含系统输入法组词和原生窗口的端到端输入延迟。
 
-运行 `npm run build` 后执行 `npm run test:perf`。脚本用生产构建分别打开 1.14 MB 和 10.8 MB 样本，各输入 5 次，间隔 950 ms。`statsMs` 记录从输入到字数更新的时间，包含等待停笔的时间。`tasks` 记录主线程长任务的起始时间（相对输入）和持续时间，单位均为毫秒。这些用例没有测量系统输入法组词或原生端到端输入延迟。
+向 `dev` 推送代码或提交以 `dev` 为目标的 PR 会触发[自动检查](.github/workflows/desktop.yml)。推送和手动运行在检查通过后会继续生成三平台测试包。
+
+</details>
+
+## 许可证
+
+HelloMark 采用 [MIT 许可证](LICENSE)。
