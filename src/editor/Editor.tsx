@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { EditorState, Prec, type Text } from '@codemirror/state'
-import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
+import { EditorState, Prec } from '@codemirror/state'
+import { EditorView, keymap, lineNumbers, placeholder, type ViewUpdate } from '@codemirror/view'
 import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { search, searchKeymap } from '@codemirror/search'
@@ -59,13 +59,15 @@ export function captureSession(view: EditorView) {
   return { doc, selection, history: view.state.field(historyField), scroll: view.scrollSnapshot() }
 }
 
+export type SearchTarget = { line: number; query: string }
+
 type Props = {
   file: FileData
   source: boolean
   viewRef: React.RefObject<EditorView | null>
-  onEdit: (doc: Text) => void
+  onEdit: (update: ViewUpdate) => void
   restore?: ReturnType<typeof captureSession>
-  line?: number
+  target?: SearchTarget
   onActive: (offset: number) => void
   onImage: (blob: File) => void
 }
@@ -136,7 +138,7 @@ export function Editor(props: Props) {
         }),
         mode.of(source ? sourceMode : live(file.id)),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) latest.current.onEdit(update.state.doc)
+          if (update.docChanged) latest.current.onEdit(update)
           if (update.selectionSet || update.docChanged || update.focusChanged || update.viewportChanged)
             refresh(update.view)
         }),
@@ -159,10 +161,10 @@ export function Editor(props: Props) {
     const view = new EditorView({
       state,
       parent: parent.current!,
-      scrollTo: props.line ? undefined : restore?.scroll,
+      scrollTo: props.target ? undefined : restore?.scroll,
     })
     viewRef.current = view
-    if (props.line) jumpToLine(view, props.line)
+    if (props.target) jumpToMatch(view, props.target)
     view.focus()
     refresh(view)
     return () => {
@@ -204,9 +206,15 @@ export function Editor(props: Props) {
   )
 }
 
-export function jumpToLine(view: EditorView, line: number) {
-  const anchor = view.state.doc.line(Math.min(line, view.state.doc.lines)).from
-  view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
+export function jumpToMatch(view: EditorView, { line, query }: SearchTarget) {
+  const row = view.state.doc.line(Math.min(line, view.state.doc.lines))
+  const start = row.text.toLowerCase().indexOf(query.toLowerCase())
+  const anchor = row.from + Math.max(0, start)
+  const head = start < 0 ? anchor : Math.min(row.to, anchor + query.length)
+  view.dispatch({
+    selection: { anchor, head },
+    effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+  })
   view.focus()
 }
 

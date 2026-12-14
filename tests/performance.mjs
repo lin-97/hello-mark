@@ -35,6 +35,11 @@ try {
       if (!PerformanceObserver.supportedEntryTypes.includes('longtask'))
         throw Error('Long Tasks API unavailable')
       window.trials = []
+      const footer = document.querySelector('footer span')
+      new MutationObserver(() => {
+        const active = window.trials.at(-1)
+        if (active && !active.statsMs) active.statsMs = Math.round(performance.now() - active.time)
+      }).observe(footer, { childList: true, characterData: true, subtree: true })
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
           const trial = window.trials.at(-1)
@@ -54,12 +59,16 @@ try {
       await page.keyboard.insertText('测')
       await page.waitForTimeout(950)
     }
-    const tasks = await page.evaluate(() => window.trials.map((t) => t.tasks))
+    const trials = await page.evaluate(() => window.trials)
+    const tasks = trials.map((t) => t.tasks)
+    const statsMs = trials.map((t) => t.statsMs)
+    assert.ok(statsMs.every((t) => Number.isFinite(t)))
     assert.equal(tasks.length, 5)
     assert.equal(await chars(), initial + 5)
     console.log(
       JSON.stringify({
         bytes: data.length,
+        statsMs,
         trials: tasks.length,
         withLongTasks: tasks.filter((t) => t.length).length,
         tasks,
