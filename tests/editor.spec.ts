@@ -799,8 +799,10 @@ test('first desktop save moves pasted images only, preserves the original on und
     'src',
     'data:image/png;base64,' + png,
   )
-  await page.keyboard.press('ControlOrMeta+Shift+z')
-  await page.keyboard.press('ControlOrMeta+Shift+o')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+z' : 'Control+y')
+  await expect(page).toHaveTitle('笔记.md — HelloMark')
+  await page.getByRole('button', { name: '文件菜单' }).click()
+  await page.getByRole('menuitem', { name: /打开文件夹/ }).click()
   await expect(page.locator('.cm-placeholder')).toBeVisible()
   await page.keyboard.press('ControlOrMeta+Shift+f')
   const field = page.getByPlaceholder('搜索 Markdown 正文')
