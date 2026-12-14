@@ -49,7 +49,6 @@ import {
   type Entry,
   type FileData,
   isLocal,
-  exportHTML,
 } from './files'
 import { IconButton, Menu, Modal, type Action } from './ui/Controls'
 import { useUpdates } from './ui/Updates'
@@ -487,6 +486,12 @@ export default function App() {
         .catch(report),
     )
   }
+  function output(mode: 'html' | 'pdf' | 'print') {
+    const doc = view.current!.state.doc
+    void import('./output')
+      .then(({ exportDocument }) => exportDocument(file.id, doc.toString(), mode))
+      .catch(report)
+  }
   function find() {
     openSearchPanel(view.current!)
   }
@@ -604,7 +609,16 @@ export default function App() {
 
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.isComposing || finder || dialog || prompt || searching || operation) return
+      if (
+        document.getElementById('print-preview') ||
+        e.isComposing ||
+        finder ||
+        dialog ||
+        prompt ||
+        searching ||
+        operation
+      )
+        return
       if (e.key === 'Escape' && floating) {
         setFloating(false)
         view.current?.focus()
@@ -616,6 +630,9 @@ export default function App() {
       }
       if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey) return
       switch (e.key.toLowerCase()) {
+        case 'p':
+          output('print')
+          break
         case 's':
           void save(e.shiftKey)
           break
@@ -680,14 +697,9 @@ export default function App() {
     null,
     { name: '保存', shortcut: mod + 'S', run: () => save() },
     { name: '另存为…', shortcut: mod + '⇧S', run: () => save(true) },
-    ...(desktop
-      ? [
-          {
-            name: '导出 HTML…',
-            run: () => exportHTML(file, view.current!.state.doc.toString()).catch(report),
-          },
-        ]
-      : []),
+    { name: '导出 PDF…', run: () => output('pdf') },
+    { name: '导出 HTML…', run: () => output('html') },
+    { name: '打印…', shortcut: mod + 'P', run: () => output('print') },
     null,
     { name: '源码模式', checked: source, run: () => setSource(!source) },
     {
@@ -900,7 +912,7 @@ export default function App() {
                   </Menu>
                 </div>
               </header>
-              <section className="body">
+              <section className={showOutline ? 'body with-outline' : 'body'}>
                 <Editor
                   key={session}
                   file={file}

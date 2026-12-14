@@ -92,6 +92,11 @@ async fn save_document(
 }
 
 #[tauri::command]
+fn print_document(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn export_html(app: AppHandle, path: PathBuf, text: String) -> Result<(), String> {
     check(&app, &path)?;
     if path
@@ -100,7 +105,7 @@ async fn export_html(app: AppHandle, path: PathBuf, text: String) -> Result<(), 
     {
         return Err("请选择 .html 文件".into());
     }
-    files::save(&path, &files::html(&text), None)?;
+    files::save(&path, &text, None)?;
     Ok(())
 }
 
@@ -271,6 +276,7 @@ fn main() {
             read_document,
             save_document,
             export_html,
+            print_document,
             save_image,
             read_image,
             take_open_file,

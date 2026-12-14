@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#ダウンロードとインストール">1.4.0 をダウンロード</a> ·
+  <a href="#ダウンロードとインストール">1.5.0 をダウンロード</a> ·
   <a href="#使い方">使い方</a> ·
   <a href="#キーボードショートカット">ショートカット</a> ·
   <a href="#開発環境">開発環境</a> ·
@@ -28,20 +28,20 @@
 
 ## ダウンロードとインストール
 
-お使いの環境に合った [HelloMark 1.4.0](https://github.com/lin-97/hello-mark/releases/tag/v1.4.0) のインストーラーを選んでください。アプリの表示言語は簡体字中国語です。
+お使いの環境に合った [HelloMark 1.5.0](https://github.com/lin-97/hello-mark/releases/tag/v1.5.0) のインストーラーを選んでください。アプリの表示言語は簡体字中国語です。
 
 | 環境 | ダウンロード | インストール方法 |
 | --- | --- | --- |
-| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_x64-setup.exe) | インストーラーを実行します。 |
-| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
-| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.deb) | パッケージマネージャーでインストールします。 |
-| Linux x64 | [AppImage をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.AppImage) | ファイルに実行権限を付与して起動します。 |
+| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_x64-setup.exe) | インストーラーを実行します。 |
+| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
+| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_amd64.deb) | パッケージマネージャーでインストールします。 |
+| Linux x64 | [AppImage をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_amd64.AppImage) | ファイルに実行権限を付与して起動します。 |
 
-[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
+[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
 
-**macOS**　1.1.0 が「壊れている」と表示された場合は、1.4.0 の DMG をダウンロードして「アプリケーション」内の HelloMark を置き換えてください。開発元を確認できない場合は、配布元と SHA-256 を確認し、[Apple の案内](https://support.apple.com/ja-jp/102445)をご覧ください。
+**macOS**　1.1.0 が「壊れている」と表示された場合は、1.5.0 の DMG をダウンロードして「アプリケーション」内の HelloMark を置き換えてください。開発元を確認できない場合は、配布元と SHA-256 を確認し、[Apple の案内](https://support.apple.com/ja-jp/102445)をご覧ください。
 
-**デスクトップ版の更新**　1.0.0 をお使いの場合は、1.4.0 を手動でインストールしてください。1.1.x では「更多 → 检查更新」から更新できます。ダウンロードと署名検証が終わったら文書を保存し、「安装并重启」を選びます。起動時の自動確認は「设置」で無効にできます。[リリース手順（中国語）](docs/desktop-updates.md)
+**デスクトップ版の更新**　1.0.0 をお使いの場合は、1.5.0 を手動でインストールしてください。1.1.x では「更多 → 检查更新」から更新できます。ダウンロードと署名検証が終わったら文書を保存し、「安装并重启」を選びます。起動時の自動確認は「设置」で無効にできます。[リリース手順（中国語）](docs/desktop-updates.md)
 
 ## 使い方
 
@@ -59,11 +59,13 @@
 - 右側のアウトラインでは[セクションを折りたたむ](docs/folded-outline.png)ことができます。折りたたんだ見出しも検索できます。[幅の狭いウィンドウ](docs/compact.png)では、本文の幅を変えずにアウトラインを重ねて表示します。
 - 同じウィンドウで直近の保存済み文書 5 件を開き直すと、ファイルの内容に変更がなければカーソル位置、スクロール位置、編集履歴が復元されます。
 - 入力が止まると復元用の下書きを端末に保存します。保存時には元の改行形式と UTF-8 BOM の有無を維持します。ほかのアプリでファイルが変更された場合は、保存前に確認を求めます。
-- PNG、JPEG、GIF、WebP 画像を貼り付けられます。ブラウザー版では画像を Markdown に埋め込みます。デスクトップ版では保存済み文書の画像を同じ階層の `assets` に保存します。文書や HTML を移動する際は相対パスを維持してください。1.3.0 以降は新規文書の初回保存時にも、そのセッションで貼り付けた画像を既定で `assets` に保存します。設定で無効にできます。
+- PNG、JPEG、GIF、WebP 画像を貼り付けられます。ブラウザー版では画像を Markdown に埋め込みます。デスクトップ版では保存済み文書の画像を同じ階層の `assets` に保存します。文書を移動する際は相対パスを維持してください。1.3.0 以降は新規文書の初回保存時にも、そのセッションで貼り付けた画像を既定で `assets` に保存します。設定で無効にできます。
 
 **執筆とファイル管理**　Cmd/Ctrl を押しながらクリックすると、Web ページ、ワークスペース内の相対 Markdown リンク、見出しに移動できます。独立した段落の `[TOC]` は目次になります。通常モードでは Web のリストや表を、ソースモードではプレーンテキストを貼り付けられます。右クリックで段落書式と表の挿入、Cmd/Ctrl + 1–6 で見出し、0 で本文を選びます。
 
 デスクトップ版でフォルダーを開き、ツリーを右クリックすると作成、名前変更、移動、ゴミ箱への移動ができます。画像のドロップにも対応します。別のフォルダーに「名前を付けて保存」すると相対パスの PNG、JPEG、GIF、WebP をコピーしてリンクを更新します。「移動」の対象は選択した項目だけです。
+
+**印刷と書き出し**　メニューまたは `⌘/Ctrl + P` で全文をプレビューします。印刷画面で「PDF として保存」か PDF プリンターを選択してください。単独の HTML にスタイル、構文の色分け、読み取れるローカル画像を埋め込みます。外部画像には代替テキストを使います。右にアウトラインを表示中も、スクロールバーを隠したまま本文をスクロールできます。
 
 ## キーボードショートカット
 
@@ -95,7 +97,7 @@ npm ci
 npm run desktop
 ```
 
-画面だけを確認するには `npm run dev` を実行します。ブラウザーで保存するとファイルがダウンロードされます。元のファイルへの上書き、ファイルの変更監視、HTML の書き出しにはデスクトップ版を使ってください。
+画面だけを確認するには `npm run dev` を実行します。ブラウザーで保存するとファイルがダウンロードされます。元のファイルへの上書きやファイルの変更監視にはデスクトップ版を使ってください。
 
 <details>
 <summary>インストーラーのビルド</summary>

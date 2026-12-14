@@ -160,21 +160,6 @@ pub fn search(
     Ok(hits)
 }
 
-pub fn html(text: &str) -> String {
-    let mut opts = comrak::Options::default();
-    opts.extension.strikethrough = true;
-    opts.extension.table = true;
-    opts.extension.tasklist = true;
-    opts.extension.autolink = true;
-    opts.extension.footnotes = true;
-    opts.render.escape = true;
-    let body = comrak::markdown_to_html(text, &opts);
-    format!(
-        r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HelloMark</title>
-<style>body{{max-width:760px;margin:48px auto;padding:0 24px;font:17px/1.75 system-ui;color:#202020}}img{{max-width:100%}}pre,code,th{{background:#f6f6f6}}pre{{padding:16px;overflow:auto}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:6px 12px;border:1px solid #ddd}}a{{color:inherit}}</style></head><body>{body}</body></html>"#
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,13 +233,5 @@ mod tests {
         .unwrap();
         assert_eq!(checks.get(), 10);
         assert!(hits.is_empty());
-    }
-
-    #[test]
-    fn exports_gfm_without_executing_html() {
-        let page = html("|a|b|\n|-|-|\n|1|2|\n\n<script>alert(1)</script>");
-        assert!(page.contains("<title>HelloMark</title>"));
-        assert!(page.contains("<table>"));
-        assert!(!page.contains("<script>"));
     }
 }

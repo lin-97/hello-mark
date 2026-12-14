@@ -227,11 +227,3 @@ export async function writeFile(
   })
   return { result: makeDoc(path, text, revision), images }
 }
-
-export async function exportHTML(file: FileData, text: string) {
-  const path = await save({
-    defaultPath: nameOf(file.id).replace(markdownFile, '.html'),
-    filters: [{ name: 'HTML', extensions: ['html'] }],
-  })
-  if (path) await invoke('export_html', { path, text })
-}

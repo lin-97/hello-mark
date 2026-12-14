@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-and-install">Download 1.4.0</a> ·
+  <a href="#download-and-install">Download 1.5.0</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#development">Development</a> ·
@@ -28,20 +28,20 @@
 
 ## Download and install
 
-Choose the [HelloMark 1.4.0](https://github.com/lin-97/hello-mark/releases/tag/v1.4.0) installer for your system. The app interface is in Simplified Chinese.
+Choose the [HelloMark 1.5.0](https://github.com/lin-97/hello-mark/releases/tag/v1.5.0) installer for your system. The app interface is in Simplified Chinese.
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_x64-setup.exe) | Run the installer. |
-| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
-| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.deb) | Install the package with your system package manager. |
-| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_x64-setup.exe) | Run the installer. |
+| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
+| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_amd64.deb) | Install the package with your system package manager. |
+| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_amd64.AppImage) | Make the file executable and run it. |
 
-Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
+Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
 
-**macOS**　If macOS reports that 1.1.0 is damaged, download the 1.4.0 DMG and replace HelloMark in Applications. If macOS cannot verify the developer, check the download source and SHA-256, then see [Apple’s guidance](https://support.apple.com/en-us/102445).
+**macOS**　If macOS reports that 1.1.0 is damaged, download the 1.5.0 DMG and replace HelloMark in Applications. If macOS cannot verify the developer, check the download source and SHA-256, then see [Apple’s guidance](https://support.apple.com/en-us/102445).
 
-**Desktop updates** — Install 1.4.0 manually if you use 1.0.0. In 1.1.x, choose More → Check for updates (更多 → 检查更新). Once the download passes signature verification, save your document and choose Install and restart (安装并重启). To disable startup checks, open Settings (设置). [Release guide in Chinese](docs/desktop-updates.md)
+**Desktop updates** — Install 1.5.0 manually if you use 1.0.0. In 1.1.x, choose More → Check for updates (更多 → 检查更新). Once the download passes signature verification, save your document and choose Install and restart (安装并重启). To disable startup checks, open Settings (设置). [Release guide in Chinese](docs/desktop-updates.md)
 
 ## Quick start
 
@@ -59,11 +59,13 @@ A blue up arrow appears next to Settings when a new version is available. Hover 
 - [Collapse sections](docs/folded-outline.png) in the outline on the right. Heading search still finds nested headings inside collapsed sections. In [narrow windows](docs/compact.png), the outline floats over the editor so the text keeps its width.
 - Reopen any of your five most recently saved documents in the same window to restore the cursor, scroll position and undo history, provided the file contents are unchanged.
 - When you pause typing, HelloMark keeps a local recovery draft. Saving preserves the original line endings and UTF-8 BOM, if present. If another app has changed the file, HelloMark prompts you before saving.
-- Paste PNG, JPEG, GIF or WebP images directly. The browser embeds images in Markdown. Saved desktop notes use an adjacent `assets` folder. Keep relative paths intact when moving notes or HTML exports. Starting with 1.3.0, the first desktop save also moves images pasted in this session to `assets` by default. Disable this in Settings to keep them embedded.
+- Paste PNG, JPEG, GIF or WebP images directly. The browser embeds images in Markdown. Saved desktop notes use an adjacent `assets` folder. Keep relative paths intact when moving notes. Starting with 1.3.0, the first desktop save also moves images pasted in this session to `assets` by default. Disable this in Settings to keep them embedded.
 
 **Writing and files**　Cmd/Ctrl-click a link to open a website, a relative Markdown file in the workspace or a heading. Put `[TOC]` in its own paragraph for a clickable outline. Paste formatted web content in live mode or plain text in source mode. Right-click for block formats and tables. Cmd/Ctrl + 1–6 sets heading levels, and 0 restores a paragraph.
 
 Open a folder on desktop and right-click a tree item to create, rename, move or send it to the system trash. Drag in images. Use Save As across folders to copy relative PNG, JPEG, GIF and WebP images and rewrite their links. Move only moves the selected item.
+
+**Print and export**　Use More or `⌘/Ctrl + P` to preview the full document. Select Save as PDF or a PDF printer in the system print dialog. Standalone HTML includes styles, syntax highlighting and readable local images. Remote images use alt text. A docked outline hides the editor scrollbar while keeping scrolling active.
 
 ## Keyboard shortcuts
 
@@ -95,7 +97,7 @@ npm ci
 npm run desktop
 ```
 
-Use `npm run dev` to preview the interface in a browser. Saving there downloads a file. Use the desktop app to save in place, watch for external changes or export HTML.
+Use `npm run dev` to preview the interface in a browser. Saving there downloads a file. Use the desktop app to save in place or watch for external changes.
 
 <details>
 <summary>Build installers</summary>
