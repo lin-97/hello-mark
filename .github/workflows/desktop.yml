@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [dev]
   workflow_dispatch:
+    inputs:
+      intel_mac:
+        description: 使用 Intel Mac 交叉构建 Apple Silicon 安装包
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,8 +79,8 @@ jobs:
             bundle: nsis
             release: nsis
           - platform: macOS-arm64
-            # Build Apple Silicon binaries without waiting for a hosted arm64 runner.
-            runner: macos-15-intel
+            # Prefer native speed. Select the Intel pool manually if ARM hosts are unavailable.
+            runner: ${{ inputs.intel_mac && 'macos-15-intel' || 'macos-15' }}
             target: --target aarch64-apple-darwin
             bundle: dmg
             release: app,dmg
@@ -122,7 +127,7 @@ jobs:
           mount="$RUNNER_TEMP/hellomark-dmg"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" dmg/*.dmg
           trap 'hdiutil detach "$mount"' EXIT
-          lipo -verify_arch arm64 "$mount/HelloMark.app/Contents/MacOS/hellomark"
+          lipo "$mount/HelloMark.app/Contents/MacOS/hellomark" -verify_arch arm64
           codesign --verify --deep --strict --verbose=2 "$mount/HelloMark.app"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             tar -xzf macos/HelloMark.app.tar.gz -C "$RUNNER_TEMP"
