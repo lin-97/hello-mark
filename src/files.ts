@@ -6,15 +6,8 @@ export const harmony = import.meta.env.MODE === 'harmony'
 export const desktop = !harmony && isTauri()
 export const mac = !harmony && navigator.platform.includes('Mac')
 export const mod = mac ? '⌘' : 'Ctrl+'
-export const guide = 'guide:'
-export const welcome = guide + '/技术方案/渲染引擎.md'
 export const markdownFile = /\.(md|markdown|mdown)$/i
 const filters = [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown'] }]
-const samples = import.meta.glob('./guide/**/*.md', {
-  eager: true,
-  query: '?raw',
-  import: 'default',
-}) as Record<string, string>
 const browserFiles = new Map<string, File>()
 
 interface HarmonyFiles {
@@ -36,7 +29,7 @@ export type FileData = {
   format: ReturnType<typeof decodeText>['format']
   revision?: string
 }
-export const isLocal = (id: string) => desktop && !id.startsWith(guide) && !id.startsWith('new:')
+export const isLocal = (id: string) => desktop && !!id && !id.startsWith('new:')
 
 export function makeDoc(id: string, text: string, revision?: string): FileData {
   return { id, revision, ...decodeText(text) }
@@ -47,7 +40,6 @@ export function blank() {
 }
 
 export async function loadFile(id: string, previous?: FileData) {
-  if (id.startsWith(guide)) return makeDoc(id, samples[id.replace(guide, './guide')])
   if (harmony) {
     const [revision, text] = await harmonyFiles().read(id)
     return makeDoc(id, text, revision)
@@ -72,10 +64,7 @@ export type SearchHit = { id: string; line: number; excerpt: string }
 export async function searchFolder(folder: string, query: string): Promise<SearchHit[]> {
   if (isLocal(folder)) return invoke('search_folder', { path: folder, query })
   const hits: SearchHit[] = []
-  const ids =
-    folder === guide
-      ? Object.keys(samples).map((path) => path.replace('./guide', guide))
-      : [...browserFiles.keys()].filter((id) => id.startsWith(folder + '/'))
+  const ids = [...browserFiles.keys()].filter((id) => id.startsWith(folder + '/'))
   const needle = query.toLowerCase()
   for (const id of ids) {
     const { text } = await loadFile(id)
@@ -91,13 +80,9 @@ export async function searchFolder(folder: string, query: string): Promise<Searc
 }
 
 export async function listFolder(path: string): Promise<Entry[]> {
-  if (path === guide || !desktop) {
-    const paths =
-      path === guide
-        ? Object.keys(samples).map((p) => p.replace('./guide', guide))
-        : [...browserFiles.keys()]
+  if (!desktop) {
     const entries: Entry[] = []
-    for (const id of paths) {
+    for (const id of browserFiles.keys()) {
       if (!id.startsWith(path + '/')) continue
       const parts = id.slice(path.length + 1).split('/')
       let level = entries
@@ -153,6 +138,24 @@ export function download(name: string, text: string, type = 'text/markdown') {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+export async function imageSource(id: string, image: File): Promise<string> {
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(image.type)) throw Error('仅支持 PNG、JPEG、GIF 和 WebP 图片')
+  if (isLocal(id)) {
+    return invoke<string>('save_image', {
+      document: id,
+      bytes: Array.from(new Uint8Array(await image.arrayBuffer())),
+      extension: image.type.slice(6).replace('jpeg', 'jpg'),
+    })
+  }
+  // New notes and single-file pickers have no writable sibling directory.
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(image)
+  })
+}
+
 export async function writeFile(file: FileData, content: string, saveAs: boolean, folder: string) {
   const text = encodeText(content, file.format)
   if (harmony) {
@@ -173,7 +176,7 @@ export async function writeFile(file: FileData, content: string, saveAs: boolean
   if (saveAs || !isLocal(file.id)) {
     const defaultPath = isLocal(file.id)
       ? file.id
-      : folder !== guide
+      : folder
         ? folder + '/' + nameOf(file.id)
         : nameOf(file.id)
     const chosen = await save({ filters, defaultPath })

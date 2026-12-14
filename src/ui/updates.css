@@ -1,13 +1,16 @@
+.update-button {
+  color: #2563eb;
+}
+:root[data-theme='dark'] .update-button {
+  color: #79adff;
+}
 .updates {
-  border-top: 1px solid var(--rule);
-  margin-top: 12px;
-  padding-top: 14px;
   display: grid;
   gap: 10px;
   font-size: 13px;
 }
 .update-row,
-.updates label {
+.update-preference {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -22,10 +25,10 @@
 }
 .updates span,
 .update-notes {
-  color: #565656;
+  color: var(--secondary);
 }
 .update-row button {
-  border: 1px solid #ddd;
+  border: 1px solid var(--border);
   padding: 5px 10px;
   border-radius: 6px;
 }
@@ -33,7 +36,13 @@
   width: 104px;
   height: 8px;
 }
-.updates input {
+.update-preference {
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+  padding-top: 14px;
+  font-size: 13px;
+}
+.update-preference input {
   margin: 0;
 }
 .update-notes {

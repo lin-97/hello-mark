@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Tree, type NodeRendererProps } from 'react-arborist'
 import { ChevronRight, ChevronDown, FileText, Folder, Search, Star } from 'lucide-react'
-import { guide, listFolder, type Entry } from '../files'
+import { desktop, listFolder, type Entry } from '../files'
 import { nameOf } from '../document'
 import { Modal } from './Controls'
 
@@ -54,10 +54,10 @@ export function Files({
         disableDrop
         disableEdit
         disableMultiSelection
-        openByDefault={folder === guide}
+        openByDefault={false}
         aria-label="文件树"
         onToggle={(id) => {
-          if (folder === guide) return
+          if (!desktop) return
           listFolder(id)
             .then((children) => setEntries((items) => updateBranch(items, id, children)))
             .catch(report)
@@ -158,7 +158,7 @@ export function Finder({
               <FileText />
               <span className="ellipsis">
                 {nameOf(id)}
-                <small>{id.replace('guide:/', '示例文档 / ')}</small>
+                <small>{id.replace('browser:/', '')}</small>
               </span>
             </button>
             <button

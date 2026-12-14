@@ -31,6 +31,14 @@ test('outline excludes fenced headings and keeps UTF-16 positions', () => {
   ])
   assert.equal(nameOf('C:\\目录\\笔记.md'), '笔记.md')
 })
+test('embedded images do not inflate word counts or outline titles', () => {
+  const image = '![图片](data:image/png;base64,AAAA)'
+  const text = '# 标题' + image
+  const index = new DocumentIndex(text)
+  assert.deepEqual(index.result(), { headings: [{ level: 1, title: '标题', from: 0 }], chars: 2 })
+  index.update([{ from: 0, before: text, after: '正文' }])
+  assert.equal(index.result().chars, 2)
+})
 test('GFM table edits preserve escaped delimiters and alignment', () => {
   const raw = '| id | value |\n| :--- | ---: |\n| 1 | a\\|b |'
   assert.equal(writeTable(parseTable(raw)), raw)

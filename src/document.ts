@@ -38,7 +38,13 @@ export type LineEdit = { from: number; before: string; after: string }
 type Fence = { from: number; marker: string; bare: boolean }
 type Marker = Fence | Heading
 
-const count = (line: string) => line.replace(/[\s#*_`~|>\[\]]/g, '').length
+function withoutImages(text: string) {
+  return text.includes('data:image/')
+    ? text.replace(/!\[[^\]\n]*\]\(data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/=]+\)/g, '')
+    : text
+}
+
+const count = (text: string) => withoutImages(text).replace(/[\s#*_`~|>\[\]]/g, '').length
 
 // Keep heading candidates even inside a fence. Removing its opening or closing
 // line can change the visibility of headings arbitrarily far away.
@@ -56,7 +62,7 @@ function scan(text: string, start: number, marks: Marker[]) {
       if (match)
         marks.push({
           level: match[1].length,
-          title: match[2].replace(/\s+#+\s*$/, '').replace(/[*`~]/g, ''),
+          title: withoutImages(match[2]).replace(/\s+#+\s*$/, '').replace(/[*`~]/g, ''),
           from,
         })
     }

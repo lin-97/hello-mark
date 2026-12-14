@@ -10,13 +10,13 @@ import { codeHighlight } from './highlight'
 import { tags } from '@lezer/highlight'
 import { Bold, Code, Italic, Link, Strikethrough } from 'lucide-react'
 import { live, mode } from './live'
-import { desktop, type FileData } from '../files'
+import type { FileData } from '../files'
 import type { Heading } from '../document'
 import './editor.css'
 
 const markdownStyle = HighlightStyle.define([
   { tag: [tags.strong, tags.heading], fontWeight: '600' },
-  { tag: [tags.meta], color: '#707070' },
+  { tag: [tags.meta], color: 'var(--muted)' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.link, textDecoration: 'underline' },
 ])
@@ -147,8 +147,14 @@ export function Editor(props: Props) {
             refresh(view)
           },
           paste(e) {
-            const image = e.clipboardData?.files[0]
-            if (desktop && image?.type.startsWith('image/')) {
+            const data = e.clipboardData
+            if (!data) return false
+            const image =
+              Array.from(data.files).find((f) => f.type.startsWith('image/')) ??
+              Array.from(data.items)
+                .find((item) => item.kind === 'file' && item.type.startsWith('image/'))
+                ?.getAsFile()
+            if (image) {
               e.preventDefault()
               latest.current.onImage(image)
               return true

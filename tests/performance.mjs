@@ -12,7 +12,7 @@ try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     page.setDefaultTimeout(5500)
     await page.goto('http://127.0.0.1:' + server.httpServer.address().port)
-    await page.locator('.outline button').first().waitFor()
+    await page.locator('.cm-placeholder').waitFor()
     const [dialog] = await Promise.all([
       page.waitForEvent('filechooser'),
       page.getByLabel('Markdown 编辑区').press('ControlOrMeta+o'),

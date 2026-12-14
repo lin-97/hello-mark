@@ -53,6 +53,7 @@ export class Picture extends WidgetType {
     readonly path: string,
     readonly source: string,
     readonly alt: string,
+    readonly embedded: boolean,
   ) {
     super()
   }
@@ -61,14 +62,20 @@ export class Picture extends WidgetType {
   }
   toDOM(view: EditorView) {
     const image = document.createElement('img')
-    image.alt = this.alt || this.source
+    image.alt = this.alt || (this.embedded ? '图片' : this.source)
     image.className = 'md-picture'
+    image.decoding = 'async'
+    if (this.embedded) {
+      image.loading = 'lazy'
+      image.onload = () => view.requestMeasure()
+      image.src = this.source
+      return image
+    }
     const size = dimensions.get(this.key)
     if (size) {
       image.width = size.width
       image.height = size.height
     }
-    image.decoding = 'async'
     image.onclick = () => enter(view, view.posAtDOM(image) + 2)
     image.onload = () => {
       if (dimensions.size >= 256) dimensions.delete(dimensions.keys().next().value!)
@@ -96,9 +103,10 @@ export class Picture extends WidgetType {
     return this.path + '\n' + this.source
   }
   get estimatedHeight() {
-    return dimensions.get(this.key)?.displayHeight ?? 160
+    return this.embedded ? 160 : (dimensions.get(this.key)?.displayHeight ?? 160)
   }
   destroy(image: HTMLElement) {
+    if (this.embedded) return
     loader.unobserve(image)
     pending.delete(image)
     URL.revokeObjectURL((image as HTMLImageElement).src)

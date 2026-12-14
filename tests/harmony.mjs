@@ -105,18 +105,11 @@ try {
     }
   })
   await page.goto(origin + '/index.html')
-  await expect(page.locator('.outline button')).toHaveCount(3)
-  await expect(page.locator('.code-widget .syntax-keyword').first()).toHaveCSS(
-    'color',
-    'rgb(129, 64, 174)',
-  )
-  await expect(page.locator('.code-widget .syntax-function').first()).toHaveCSS(
-    'color',
-    'rgb(32, 90, 179)',
-  )
-  await expect(page.locator('.file-row.selected')).toHaveCSS('background-color', 'rgb(229, 229, 229)')
-  await mkdir('test-results', { recursive: true })
-  await page.screenshot({ path: 'test-results/harmony-web.png' })
+  await expect(page.locator('.cm-placeholder')).toHaveText('开始写作…')
+  await expect(page.locator('.file-row')).toHaveCount(0)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.emulateMedia({ colorScheme: 'light' })
   await page.getByRole('button', { name: '文件菜单' }).click()
   await expect(page.getByText('打开文件夹…')).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -136,7 +129,24 @@ try {
   select()
   await press('o')
   await expect.poll(() => selections.length).toBe(1)
-  await title('渲染引擎.md')
+  await title('未命名.md')
+  await writeFile(join(temp, '排版.md'), await readFile('tests/fixtures/workspace/渲染引擎.md'))
+  select('排版.md')
+  await press('o')
+  await title('排版.md')
+  await expect(page.locator('.outline button')).toHaveCount(3)
+  await expect(page.locator('.code-widget .syntax-keyword').first()).toHaveCSS(
+    'color',
+    'rgb(129, 64, 174)',
+  )
+  await expect(page.locator('.code-widget .syntax-function').first()).toHaveCSS(
+    'color',
+    'rgb(32, 90, 179)',
+  )
+  await expect(page.locator('.file-row.selected')).toHaveCSS('background-color', 'rgb(229, 229, 229)')
+  await mkdir('test-results', { recursive: true })
+  await page.screenshot({ path: 'test-results/harmony-web.png' })
+  selections.length = 0
   select(file)
   await press('o')
   await title(file)
@@ -149,7 +159,7 @@ try {
   await press('s')
   await title(file)
   assert.equal(await readFile(path, 'utf8'), initial.replace('正文', '正文鸿蒙'))
-  assert.deepEqual(selections, ['open', 'open'])
+  assert.deepEqual(selections, ['open'])
   await press('n')
   await title('未命名.md')
   select(file)
@@ -195,6 +205,24 @@ try {
   await title('新建.md')
   assert.equal(await readFile(join(temp, '新建.md'), 'utf8'), '')
   console.log('PASS conflict, cancelled save, save as, new file, truncate to empty')
+
+  const png = (await readFile('public/mark.png')).toString('base64')
+  await editor.evaluate((el, data) => {
+    const transfer = new DataTransfer()
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    transfer.items.add(new File([bytes], '图片.png', { type: 'image/png' }))
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }),
+    )
+  }, png)
+  await expect(page.locator('img.md-picture')).toBeVisible()
+  await press('s')
+  await title('新建.md')
+  assert.equal(
+    await readFile(join(temp, '新建.md'), 'utf8'),
+    '![图片.png](data:image/png;base64,' + png + ')',
+  )
+  console.log('PASS pasted image and saved Markdown via document bridge')
 
   const paragraph = '用中文和 English 连续编写长篇 Markdown 文档。\n\n'
   const data = '# 长文\n\n' + paragraph.repeat(179999) + paragraph.replace('用中文', '文末行')

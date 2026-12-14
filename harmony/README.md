@@ -35,7 +35,7 @@ export LD_LIBRARY_PATH="$DEVECO_SDK_HOME/default/openharmony/previewer/common/bi
 - ArkUI 的 Web 组件承载 React 和 CodeMirror 6。应用声明 INTERNET 权限以使用虚拟 HTTPS 地址。页面和脚本请求由 [ArkWeb 拦截器](https://developer.huawei.com/consumer/cn/doc/harmonyos-Guides/web-component-intercept-capab-usage/)映射到包内资源，其余地址返回 404。文件接口仅向应用首页开放。
 - [系统文件选择器](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/select-user-file/)授予单个文件的临时访问权限。支持 UTF-8 的 `.md`、`.markdown` 和 `.mdown`。外部文件的最近记录与收藏只保留在本次会话中。重启后保存恢复的草稿会再次选择目标。
 - 文件服务使用 ArkTS，按修改时间与大小比对磁盘版本。写入使用已授权文件的描述符，缺少桌面 Rust 服务的同目录原子替换能力。测试时请使用副本。
-- 左侧文件树和工作区搜索当前只覆盖内置示例。目录授权、文件监听、图片落盘、导出 HTML 和 Rust 原生模块尚未接入。桌面版构建不依赖 HarmonyOS SDK。
+- 初始文档为空白。可通过设置或侧栏底部的主题按钮切换浅色、深色和跟随系统。粘贴的 PNG、JPEG、GIF 和 WebP 图片嵌入 Markdown。目录授权、工作区搜索、文件监听、图片单独落盘、导出 HTML 和 Rust 原生模块尚未接入。桌面版构建不依赖 HarmonyOS SDK。
 
 ## 自动化与真机验收
 
@@ -43,7 +43,9 @@ export LD_LIBRARY_PATH="$DEVECO_SDK_HOME/default/openharmony/previewer/common/bi
 
 | 真机操作 | 预期结果 |
 | --- | --- |
-| 断网冷启动并缩放窗口 | 即时排版、Rust 彩色代码、表格和大纲正常显示，侧栏可收起 |
+| 断网冷启动，切换主题后重启 | 无草稿时直接显示空白文档，主题保留，跟随系统时响应系统变化 |
+| 粘贴截图，保存后重新打开 | 图片预览正常，正文和图片完整，字数不含图片编码 |
+| 打开含代码、表格和标题的文档并缩放窗口 | 即时排版、彩色代码、表格和大纲正常显示，侧栏可收起 |
 | 在正文、代码块和表格中输入拼音，选词、撤销并按 Ctrl+/ | 候选位置正确，无重复上屏、丢字或光标跳动，切换模式后内容一致 |
 | Ctrl+O 打开带 BOM、CRLF 和中文文件名的副本，编辑后 Ctrl+S，关闭再打开 | 文件名和正文正常，BOM 与换行保留，保存未弹出下载窗口 |
 | 新建后取消保存，再用 Ctrl+Shift+S 另存 | 取消后保留未保存状态，确认后生成可重新打开的文件 |
