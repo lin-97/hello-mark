@@ -443,3 +443,32 @@
 .cm-editor .cm-searchMatch.cm-searchMatch-selected {
   background: var(--selection);
 }
+
+.md-toc {
+  border-left: 2px solid var(--border);
+  margin: 14px 0;
+  padding-left: 12px;
+}
+.md-toc > div {
+  max-height: 300px;
+  overflow: auto;
+}
+.md-toc button {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 0 10px;
+  height: 30px;
+  border-radius: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.86em;
+}
+.md-toc > button {
+  color: var(--muted);
+  font-weight: 600;
+}
+.md-toc button:hover {
+  background: var(--hover);
+}

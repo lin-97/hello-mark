@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#下載與安裝">下載 1.3.0</a> ·
+  <a href="#下載與安裝">下載 1.4.0</a> ·
   <a href="#試寫一篇筆記">開始試寫</a> ·
   <a href="#快速鍵">快速鍵</a> ·
   <a href="#本機開發">本機開發</a> ·
@@ -28,20 +28,20 @@
 
 ## 下載與安裝
 
-請依作業系統選擇 [HelloMark 1.3.0](https://github.com/lin-97/hello-mark/releases/tag/v1.3.0) 安裝檔。應用程式介面使用簡體中文。
+請依作業系統選擇 [HelloMark 1.4.0](https://github.com/lin-97/hello-mark/releases/tag/v1.4.0) 安裝檔。應用程式介面使用簡體中文。
 
 | 系統 | 下載 | 安裝方法 |
 | --- | --- | --- |
-| Windows x64 | [下載 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_x64-setup.exe) | 執行安裝程式 |
-| macOS Apple Silicon | [下載 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_aarch64.dmg) | 開啟磁碟映像檔，將 HelloMark 拖到「應用程式」 |
-| Linux x64（Debian / Ubuntu） | [下載 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_amd64.deb) | 使用系統的套件管理工具安裝 |
-| Linux x64 | [下載 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_amd64.AppImage) | 授予檔案執行權限後開啟 |
+| Windows x64 | [下載 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_x64-setup.exe) | 執行安裝程式 |
+| macOS Apple Silicon | [下載 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_aarch64.dmg) | 開啟磁碟映像檔，將 HelloMark 拖到「應用程式」 |
+| Linux x64（Debian / Ubuntu） | [下載 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.deb) | 使用系統的套件管理工具安裝 |
+| Linux x64 | [下載 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.AppImage) | 授予檔案執行權限後開啟 |
 
-可使用 [SHA-256 校驗碼](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/SHA256SUMS.txt) 核對下載的檔案。本版未使用發行者憑證簽署，也未經 macOS 公證。若 Windows 缺少 WebView2 Runtime，首次安裝時需要連網。
+可使用 [SHA-256 校驗碼](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/SHA256SUMS.txt) 核對下載的檔案。本版未使用發行者憑證簽署，也未經 macOS 公證。若 Windows 缺少 WebView2 Runtime，首次安裝時需要連網。
 
-**macOS**　若 1.1.0 顯示「已損毀」，請下載 1.3.0 的 DMG，替換「應用程式」內的 HelloMark。若系統仍無法驗證開發者，請核對下載來源和 SHA-256，參閱 [Apple 的說明](https://support.apple.com/zh-tw/102445)。
+**macOS**　若 1.1.0 顯示「已損毀」，請下載 1.4.0 的 DMG，替換「應用程式」內的 HelloMark。若系統仍無法驗證開發者，請核對下載來源和 SHA-256，參閱 [Apple 的說明](https://support.apple.com/zh-tw/102445)。
 
-**桌面版更新**　1.0.0 使用者請手動安裝 1.3.0。使用 1.1.x 時，可從「更多 → 检查更新」升級。下載並通過簽章驗證後，儲存文件再選擇「安装并重启」。可在「设置」關閉啟動時自動檢查。[發行維護說明](docs/desktop-updates.md)
+**桌面版更新**　1.0.0 使用者請手動安裝 1.4.0。使用 1.1.x 時，可從「更多 → 检查更新」升級。下載並通過簽章驗證後，儲存文件再選擇「安装并重启」。可在「设置」關閉啟動時自動檢查。[發行維護說明](docs/desktop-updates.md)
 
 ## 試寫一篇筆記
 
@@ -60,6 +60,10 @@ HelloMark 預設開啟空白文件，有未儲存的草稿時會自動復原。�
 - 在同一個視窗重新開啟最近 5 份已儲存的文件時，若檔案內容未變，可還原游標、捲動位置和復原記錄。
 - 暫停輸入後，HelloMark 會在本機保留目前文件的復原草稿。儲存時保留原有的 UTF-8 BOM 與換行格式。若其他程式修改了檔案，儲存前會顯示提示。
 - 可直接貼上 PNG、JPEG、GIF 或 WebP 圖片。網頁版會將圖片嵌入 Markdown。桌面版已儲存文件的新圖片會寫入同一目錄的 `assets`，移動文件或匯出的 HTML 時請保留相對路徑。從 1.3.0 起，新文件首次儲存時預設將這次貼上的圖片存入 `assets`，可在設定中關閉。
+
+**寫作與檔案管理**　按住 `⌘` 或 `Ctrl` 點擊連結即可開啟網頁、工作區內的相對 Markdown 檔案及標題錨點。單獨一段輸入 `[TOC]` 可產生目錄。即時排版可貼上網頁清單和表格，原始碼模式保留純文字。右鍵選單提供段落格式和插入表格，`⌘/Ctrl + 1–6` 設定標題，`0` 還原段落。
+
+桌面版開啟資料夾後，右鍵點擊檔案樹即可新增、重新命名、移動或移至垃圾桶。支援拖入圖片。跨資料夾「另存新檔」會複製相對路徑的 PNG、JPEG、GIF、WebP 並更新連結。「移動」只移動所選項目。
 
 ## 快速鍵
 

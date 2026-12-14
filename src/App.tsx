@@ -57,6 +57,10 @@ import { useUpdates } from './ui/Updates'
 import { Files, Finder, flatten, type FinderMode } from './ui/Files'
 import { findSection, Outline, WorkspaceSearch } from './ui/Navigation'
 import { getDraft, setDraft } from './draft'
+import { anchorIds, relativeNote } from './editor/links'
+import { markdownFile } from './files'
+import { fileActions, FileAction, type Operation } from './ui/FileAction'
+import { ContextMenu } from './ui/Context'
 
 function loadList(key: string): string[] {
   const ids: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -76,6 +80,8 @@ const defaultPrefs = { size: 17, width: 760, leading: 1.75, theme: 'system' as T
 const initial = blank()
 type Prompt = { title: string; message: string; actions: Action[] }
 type EditBatch = { before: Text; changes: ChangeSet }
+const under = (id: string, path: string) =>
+  id === path || id.startsWith(path + '/') || id.startsWith(path + '\\')
 
 export default function App() {
   const view = useRef<EditorView | null>(null)
@@ -116,6 +122,10 @@ export default function App() {
   const [recent, setRecent] = useState(() => loadList('recent'))
   const [stars, setStars] = useState(() => loadList('stars'))
   const [prompt, setPrompt] = useState<Prompt | null>(null)
+  const [operation, setOperation] = useState<Operation | null>(null)
+  const pendingAnchor = useRef('')
+  const jumpHistory = useRef(new Map<number, number>())
+  const [treeVersion, setTreeVersion] = useState(0)
   const [notice, setNotice] = useState('')
   const [history, setHistory] = useState({ ids: [initial.id], index: 0 })
   const timer = useRef(0)
@@ -335,18 +345,132 @@ export default function App() {
       ],
     })
   }
-  function openId(id: string, index?: number, target?: SearchTarget) {
+  function goToAnchor(fragment: string, headings: Heading[]) {
+    const id = fragment.toLowerCase()
+    const ids = anchorIds(headings)
+    const index = ids.indexOf(id)
+    const heading = index < 0 ? headings.find((h) => h.title.toLowerCase() === id) : headings[index]
+    if (!heading) {
+      notify('未找到标题 “' + fragment + '”')
+      return
+    }
+    jump(view.current!, heading)
+    return true
+  }
+  useEffect(() => {
+    if (!stats || !pendingAnchor.current) return
+    goToAnchor(pendingAnchor.current, stats.headings)
+    pendingAnchor.current = ''
+  }, [stats])
+  async function follow(link: string) {
+    if (/^https?:\/\//i.test(link)) {
+      if (desktop) await invoke('open_url', { url: link })
+      else window.open(link, '_blank', 'noopener,noreferrer')
+      return
+    }
+    const [raw, hash = ''] = link.split('#')
+    const fragment = decodeURIComponent(hash)
+    const path = decodeURIComponent(raw)
+    if (path && (!markdownFile.test(path) || /^([/\\]|\w+:)/.test(path)))
+      throw Error('仅支持网址、相对 Markdown 路径和标题链接')
+    const id = path ? relativeNote(file.id, path) : file.id
+    if (id === file.id) {
+      if (!fragment) return
+      const headings = stats?.headings ?? []
+      jumpHistory.current.set(history.index, view.current!.state.selection.main.head)
+      if (!goToAnchor(fragment, headings)) return
+      setHistory({ ids: [...history.ids.slice(0, history.index + 1), id], index: history.index + 1 })
+      return
+    }
+    openId(id, undefined, undefined, fragment)
+  }
+  function openId(id: string, index?: number, target?: SearchTarget, fragment = '') {
     setFinder(null)
+    if (id === file.id && index !== undefined) {
+      const editor = view.current!
+      jumpHistory.current.set(history.index, editor.state.selection.main.head)
+      const anchor = Math.min(editor.state.doc.length, jumpHistory.current.get(index) ?? 0)
+      editor.dispatch({ selection: { anchor }, scrollIntoView: true })
+      editor.focus()
+      setHistory({ ...history, index })
+      return
+    }
     if (target && id === file.id) jumpToMatch(view.current!, target)
     if (!id || id === file.id) return
     confirmLeave(() =>
       loadFile(id, cache.current.get(id)?.file)
-        .then((doc) => load(doc, index, false, target))
+        .then((doc) => {
+          pendingAnchor.current = fragment
+          load(doc, index, false, target)
+        })
         .catch(report),
     )
   }
   function refreshFolder() {
+    setTreeVersion((n) => n + 1)
     listFolder(folder).then(setEntries).catch(report)
+  }
+  async function editEntry({ action, path }: Operation, name: string) {
+    const destination = action === 'move' ? await choose(true) : null
+    if (action === 'move' && !destination) return
+    const result = await invoke<string | null>('workspace_edit', {
+      root: folder,
+      action,
+      path,
+      name,
+      destination,
+    })
+    setOperation(null)
+    refreshFolder()
+    if (action === 'newFolder') return
+    if (action === 'newFile') {
+      if (result) openId(result)
+      return
+    }
+    const remap = (id: string) => (under(id, path) ? (result ? result + id.slice(path.length) : '') : id)
+    setRecent((items) => items.map(remap).filter(Boolean))
+    setStars((items) => items.map(remap).filter(Boolean))
+    for (const key of cache.current.keys()) if (under(key, path)) cache.current.delete(key)
+    const next = remap(file.id)
+    const current = next ? { ...file, id: next } : blank()
+    setHistory((prev) => {
+      const before = prev.ids.slice(0, prev.index).map(remap).filter(Boolean)
+      return {
+        ids: [
+          ...before,
+          current.id,
+          ...prev.ids
+            .slice(prev.index + 1)
+            .map(remap)
+            .filter(Boolean),
+        ],
+        index: before.length,
+      }
+    })
+    if (!next) {
+      saved.current = null
+      load(current, history.ids.slice(0, history.index).map(remap).filter(Boolean).length)
+    } else if (next !== file.id) setFile(current)
+  }
+  function manage(op: Operation) {
+    function start() {
+      if (op.action === 'move') void editEntry(op, '').catch(report)
+      else setOperation(op)
+    }
+    if (dirty && under(file.id, op.path) && !op.action.startsWith('new')) {
+      setPrompt({
+        title: '保存更改？',
+        message: '请先保存当前文档再操作文件。',
+        actions: [
+          {
+            name: '保存',
+            run: async () => {
+              if (await save()) start()
+            },
+          },
+        ],
+      })
+    } else start()
   }
   async function changeFolder(path: string) {
     const items = await listFolder(path)
@@ -485,7 +609,7 @@ export default function App() {
 
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.isComposing || finder || dialog || prompt || searching) return
+      if (e.isComposing || finder || dialog || prompt || searching || operation) return
       if (e.key === 'Escape' && floating) {
         setFloating(false)
         view.current?.focus()
@@ -549,6 +673,9 @@ export default function App() {
   })
 
   const files: Action[] = [
+    ...(desktop && folder
+      ? fileActions({ id: folder, name: nameOf(folder), children: entries }, manage, true)
+      : []),
     { name: '新建文档', shortcut: mod + 'N', run: newFile },
     { name: '打开文件…', shortcut: mod + 'O', run: () => choosePath() },
     ...(harmony ? [] : [{ name: '打开文件夹…', shortcut: mod + '⇧O', run: () => choosePath(true) }]),
@@ -667,12 +794,24 @@ export default function App() {
                     收藏
                   </button>
                 </nav>
-                <div className="file-heading">
-                  <span className="ellipsis" title={folder}>
-                    {folder ? nameOf(folder) : '文件'}
-                  </span>
-                  <IconButton title="新建文档" icon={Plus} onClick={newFile} />
-                </div>
+                <ContextMenu
+                  items={
+                    desktop && folder
+                      ? fileActions(
+                          { id: folder, name: nameOf(folder), children: entries },
+                          manage,
+                          true,
+                        )
+                      : []
+                  }
+                >
+                  <div className="file-heading">
+                    <span className="ellipsis" title={folder}>
+                      {folder ? nameOf(folder) : '文件'}
+                    </span>
+                    <IconButton title="新建文档" icon={Plus} onClick={newFile} />
+                  </div>
+                </ContextMenu>
                 {!folder && file.id.startsWith('new:') ? (
                   <div className="files">
                     <button className="open-files" onClick={() => choosePath(!harmony)}>
@@ -682,6 +821,8 @@ export default function App() {
                   </div>
                 ) : (
                   <Files
+                    key={treeVersion}
+                    manage={manage}
                     folder={folder}
                     entries={folder ? entries : [{ id: file.id, name: nameOf(file.id) }]}
                     current={file.id}
@@ -775,6 +916,9 @@ export default function App() {
                   target={searchTarget.current}
                   onActive={trackSection}
                   onImage={(blob) => insertImage(blob).catch(report)}
+                  headings={stats?.headings}
+                  onLink={(url) => void follow(url).catch(report)}
+                  onError={report}
                 />
                 {showOutline && (
                   <Outline
@@ -895,6 +1039,13 @@ export default function App() {
               </button>
             </div>
           </Modal>
+        )}
+        {operation && (
+          <FileAction
+            op={operation}
+            close={() => setOperation(null)}
+            submit={(name) => editEntry(operation, name)}
+          />
         )}
         {prompt && (
           <Modal title={prompt.title} onClose={() => setPrompt(null)}>

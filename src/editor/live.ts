@@ -16,6 +16,7 @@ import {
 import { syntaxTree } from '@codemirror/language'
 import { CodeBlock, CopyFence, Picture, TaskBox } from './widgets'
 import { TableBlock } from './TableBlock'
+import { Contents } from './Contents'
 import { isLocal } from '../files'
 
 export const mode = new Compartment()
@@ -48,7 +49,16 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
     enter(ref) {
       const { name, from: a, to: b } = ref
       const node = ref.node
-      if (/^ATXHeading[1-6]$/.test(name)) {
+      if (
+        name === 'Paragraph' &&
+        b - a === 5 &&
+        !active(a, b) &&
+        doc.lineAt(a).from === a &&
+        doc.sliceString(a, b).toLowerCase() === '[toc]'
+      ) {
+        marks.push(Decoration.replace({ block: true, widget: new Contents() }).range(a, b))
+        return false
+      } else if (/^ATXHeading[1-6]$/.test(name)) {
         lineStyle(a, 'md-h' + name.at(-1))
         const prefix = node.firstChild!
         if (!active(a, b)) hide(a, Math.min(prefix.to + 1, b))
@@ -127,7 +137,18 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         }
       } else if (name === 'Link') {
         const end = node.getChildren('LinkMark')[1]
-        style(a, b, 'md-link')
+        const url = node.getChild('URL')
+        if (url)
+          marks.push(
+            Decoration.mark({
+              class: 'md-link',
+              attributes: {
+                'data-href': doc.sliceString(url.from, url.to).replace(/^<|>$/g, ''),
+                title: '⌘ / Ctrl + 单击打开链接',
+              },
+            }).range(a, b),
+          )
+        else style(a, b, 'md-link')
         if (end && !active(a, b)) {
           hide(a, a + 1)
           hide(end.from, b)

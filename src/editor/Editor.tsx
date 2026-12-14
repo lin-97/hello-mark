@@ -10,6 +10,10 @@ import { tags } from '@lezer/highlight'
 import { Bold, Code, Italic, Link, Strikethrough } from 'lucide-react'
 import { live, mode } from './live'
 import { liveTables } from './TableBlock'
+import { blockKeys, blockMenu } from './blocks'
+import { updateContents } from './Contents'
+import { ContextMenu } from '../ui/Context'
+import { mac } from '../files'
 import type { FileData } from '../files'
 import type { Heading } from '../document'
 import './editor.css'
@@ -79,6 +83,9 @@ type Props = {
   target?: SearchTarget
   onActive: (offset: number) => void
   onImage: (blob: File) => void
+  onLink: (url: string) => void
+  onError: (error: unknown) => void
+  headings?: Heading[]
 }
 
 export function Editor(props: Props) {
@@ -126,6 +133,7 @@ export function Editor(props: Props) {
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
         Prec.highest(
           keymap.of([
+            ...blockKeys,
             { key: 'Mod-b', run: (v) => format(v, '**') },
             { key: 'Mod-i', run: (v) => format(v, '*') },
           ]),
@@ -155,12 +163,55 @@ export function Editor(props: Props) {
             refresh(update.view)
         }),
         EditorView.domEventHandlers({
+          mousedown(e) {
+            if (e.button !== 0 || !(mac ? e.metaKey : e.ctrlKey)) return false
+            const href = (e.target as Element).closest<HTMLElement>('[data-href]')?.dataset.href
+            if (!href) return false
+            e.preventDefault()
+            latest.current.onLink(href)
+            return true
+          },
+          drop(e, view) {
+            const files = Array.from(e.dataTransfer?.files ?? []).filter((f) =>
+              f.type.startsWith('image/'),
+            )
+            if (!files.length) return false
+            e.preventDefault()
+            const anchor = view.posAtCoords({ x: e.clientX, y: e.clientY })
+            if (anchor != null) view.dispatch({ selection: { anchor } })
+            for (const file of files) latest.current.onImage(file)
+            return true
+          },
           scroll(_, view) {
             refresh(view)
           },
-          paste(e) {
+          paste(e, view) {
             const data = e.clipboardData
             if (!data) return false
+            const html = data.getData('text/html')
+            if (
+              !latest.current.source &&
+              html &&
+              /<(?:h[1-6]|p|a|strong|b|i|em|pre|code|ul|ol|blockquote|table|del|img)\b/i.test(html) &&
+              !data.files.length
+            ) {
+              const plain = data.getData('text/plain')
+              const { doc, selection } = view.state
+              e.preventDefault()
+              void import('./paste')
+                .then(({ pastedMarkdown }) => {
+                  if (viewRef.current !== view) return
+                  if (view.state.doc !== doc || !view.state.selection.eq(selection))
+                    throw Error('选区已变化，请重新粘贴')
+                  view.dispatch({
+                    ...view.state.replaceSelection(pastedMarkdown(html) || plain),
+                    userEvent: 'input.paste',
+                    scrollIntoView: true,
+                  })
+                })
+                .catch(latest.current.onError)
+              return true
+            }
             const image =
               Array.from(data.files).find((f) => f.type.startsWith('image/')) ??
               Array.from(data.items)
@@ -204,24 +255,35 @@ export function Editor(props: Props) {
     setTool(null)
     view.focus()
   }, [source, file.id, viewRef])
+  useLayoutEffect(() => {
+    if (viewRef.current && props.headings) updateContents(viewRef.current, props.headings)
+  }, [props.headings, viewRef])
 
   return (
-    <div className="editor-area" ref={parent}>
-      {tool && (
-        <div className="format-bar" style={tool} onMouseDown={(e) => e.preventDefault()}>
-          {actions.map(([title, Icon, left, right]) => (
-            <button
-              key={title}
-              title={title}
-              aria-label={title}
-              onClick={() => format(viewRef.current!, left, right)}
-            >
-              <Icon size={15} />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <ContextMenu items={blockMenu(() => viewRef.current!)}>
+      <div
+        className="editor-area"
+        ref={parent}
+        onContextMenu={(event) => {
+          if ((event.target as Element).closest('.table-widget,input,button')) event.stopPropagation()
+        }}
+      >
+        {tool && (
+          <div className="format-bar" style={tool} onMouseDown={(e) => e.preventDefault()}>
+            {actions.map(([title, Icon, left, right]) => (
+              <button
+                key={title}
+                title={title}
+                aria-label={title}
+                onClick={() => format(viewRef.current!, left, right)}
+              >
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </ContextMenu>
   )
 }
 

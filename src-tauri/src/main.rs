@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod files;
+mod workspace;
 
 use std::{
     fs,
@@ -262,6 +263,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            workspace::workspace_edit,
+            workspace::open_url,
             list_folder,
             search_folder,
             cancel_search,

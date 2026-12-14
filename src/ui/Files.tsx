@@ -4,6 +4,8 @@ import { ChevronRight, ChevronDown, FileText, Folder, Search, Star } from 'lucid
 import { desktop, listFolder, type Entry } from '../files'
 import { nameOf } from '../document'
 import { Modal } from './Controls'
+import { ContextMenu } from './Context'
+import { fileActions, type Operation } from './FileAction'
 
 function updateBranch(entries: Entry[], id: string, children: Entry[]): Entry[] {
   return entries.map((entry) =>
@@ -26,6 +28,7 @@ export function Files({
   current,
   open,
   report,
+  manage,
 }: {
   folder: string
   entries: Entry[]
@@ -33,6 +36,7 @@ export function Files({
   current: string
   open: (id: string) => void
   report: (e: unknown) => void
+  manage: (op: Operation) => void
 }) {
   const container = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState(300)
@@ -65,31 +69,35 @@ export function Files({
         onActivate={(node) => (node.isLeaf ? open(node.id) : node.toggle())}
       >
         {({ node, style }: NodeRendererProps<Entry>) => (
-          <div
-            className={
-              'file-row' + (node.id === current ? ' selected' : '') + (node.isFocused ? ' focused' : '')
-            }
-            style={style}
-            title={node.data.name}
-            onClick={(e) => {
-              e.stopPropagation()
-              node.select()
-              node.activate()
-            }}
-          >
-            {node.isLeaf ? (
-              <>
-                <span className="indent" />
-                <FileText />
-              </>
-            ) : (
-              <>
-                {node.isOpen ? <ChevronDown className="chev" /> : <ChevronRight className="chev" />}
-                <Folder />
-              </>
-            )}
-            <span className="ellipsis">{node.data.name}</span>
-          </div>
+          <ContextMenu items={desktop && folder ? fileActions(node.data, manage) : []}>
+            <div
+              className={
+                'file-row' +
+                (node.id === current ? ' selected' : '') +
+                (node.isFocused ? ' focused' : '')
+              }
+              style={style}
+              title={node.data.name}
+              onClick={(e) => {
+                e.stopPropagation()
+                node.select()
+                node.activate()
+              }}
+            >
+              {node.isLeaf ? (
+                <>
+                  <span className="indent" />
+                  <FileText />
+                </>
+              ) : (
+                <>
+                  {node.isOpen ? <ChevronDown className="chev" /> : <ChevronRight className="chev" />}
+                  <Folder />
+                </>
+              )}
+              <span className="ellipsis">{node.data.name}</span>
+            </div>
+          </ContextMenu>
         )}
       </Tree>
     </div>
