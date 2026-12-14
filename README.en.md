@@ -130,6 +130,8 @@ The [performance test](tests/performance.mjs) opens 1.14 MB and 10.8 MB document
 
 Pushes to `dev` and pull requests targeting `dev` trigger [automated checks](.github/workflows/desktop.yml). Pushes and manual runs also build installers for all three platforms after checks pass. The test builds are available in [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) for 14 days.
 
+Add `[skip package]` to a release merge on `dev` to run checks and leave packaging to the release tag. An Intel Mac runner builds the Apple Silicon app and verifies its architecture and signature.
+
 </details>
 
 ## License
