@@ -47,6 +47,7 @@ import {
   exportHTML,
 } from './files'
 import { IconButton, Menu, Modal, type Action } from './ui/Controls'
+import { useUpdates } from './ui/Updates'
 import { Files, Finder, flatten, type FinderMode } from './ui/Files'
 import { findSection, Outline, WorkspaceSearch } from './ui/Navigation'
 import { getDraft, setDraft } from './draft'
@@ -62,6 +63,7 @@ export default function App() {
   const [file, setFile] = useState(initial)
   const [session, setSession] = useState(0)
   const [dirty, setDirty] = useState(false)
+  const updates = useUpdates(dirty)
   const [source, setSource] = useState(false)
   const [folder, setFolder] = useState(guide)
   const [entries, setEntries] = useState(exampleFiles)
@@ -309,6 +311,10 @@ export default function App() {
   function newFile() {
     confirmLeave(() => load(blank()))
   }
+  function checkUpdates() {
+    setSettings(true)
+    void updates?.checkNow()
+  }
   async function insertImage(blob: File) {
     if (!isLocal(file.id) && !(await save(true))) return
     const id = active.current.id
@@ -349,10 +355,13 @@ export default function App() {
     menu: (_id: string) => {},
   })
   events.current = {
-    close: () => confirmLeave(() => getCurrentWindow().destroy()),
+    close: () => {
+      if (!updates?.installing) confirmLeave(() => getCurrentWindow().destroy())
+    },
     open: openId,
     menu: (id) => {
       if (prompt || settings || finder || searching) return
+      if (id === 'update') checkUpdates()
       if (id === 'new') newFile()
       if (id === 'open' || id === 'folder') choosePath(id === 'folder')
       if (id === 'save' || id === 'save-as') void save(id === 'save-as')
@@ -504,6 +513,7 @@ export default function App() {
       name: stars.includes(file.id) ? '取消收藏' : '添加收藏',
       run: () => (file.id.startsWith('new:') ? notify('请先保存文档') : toggleStar(file.id)),
     },
+    ...(updates ? [{ name: updates.available ? '查看更新…' : '检查更新…', run: checkUpdates }] : []),
     { name: '设置', shortcut: mod + ',', run: () => setSettings(true) },
   ]
   const titles = useMemo(() => {
@@ -596,7 +606,7 @@ export default function App() {
                 />
                 <button className="settings" onClick={() => setSettings(true)}>
                   <Settings />
-                  设置<kbd>{mod},</kbd>
+                  设置<kbd>{updates?.available ? '有新版本' : mod + ','}</kbd>
                 </button>
               </aside>
             </Panel>
@@ -725,7 +735,7 @@ export default function App() {
           />
         )}
         {settings && (
-          <Modal title="设置" onClose={() => setSettings(false)}>
+          <Modal title="设置" onClose={() => !updates?.installing && setSettings(false)}>
             {(
               [
                 ['size', '正文字号', 14, 24, 1, 'px'],
@@ -749,9 +759,14 @@ export default function App() {
                 </span>
               </label>
             ))}
+            {updates?.panel}
             <div className="modal-actions">
               <button onClick={() => setPrefs(defaultPrefs)}>恢复默认</button>
-              <button className="primary" onClick={() => setSettings(false)}>
+              <button
+                className="primary"
+                disabled={updates?.installing}
+                onClick={() => setSettings(false)}
+              >
                 完成
               </button>
             </div>

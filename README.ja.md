@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#ダウンロードとインストール">1.0.0 をダウンロード</a> ·
+  <a href="#ダウンロードとインストール">1.1.0 をダウンロード</a> ·
   <a href="#サンプルを編集する">使い方</a> ·
   <a href="#キーボードショートカット">ショートカット</a> ·
   <a href="#開発環境">開発環境</a> ·
@@ -28,15 +28,18 @@
 
 ## ダウンロードとインストール
 
-お使いの環境に合った [HelloMark 1.0.0](https://github.com/lin-97/hello-mark/releases/tag/v1.0.0) のインストーラーを選んでください。アプリの表示言語とサンプル文書は簡体字中国語です。
+お使いの環境に合った [HelloMark 1.1.0](https://github.com/lin-97/hello-mark/releases/tag/v1.1.0) のインストーラーを選んでください。アプリの表示言語とサンプル文書は簡体字中国語です。
 
 | 環境 | ダウンロード | インストール方法 |
 | --- | --- | --- |
-| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_x64-setup.exe) | インストーラーを実行します。 |
-| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
-| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_amd64.deb) | パッケージマネージャーでインストールします。 |
+| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_x64-setup.exe) | インストーラーを実行します。 |
+| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
+| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_amd64.deb) | パッケージマネージャーでインストールします。 |
+| Linux x64 | [AppImage をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_amd64.AppImage) | ファイルに実行権限を付与して起動します。 |
 
-[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
+[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
+
+**デスクトップ版の更新**　1.0.0 をお使いの場合は、1.1.0 を手動でインストールしてください。以降は設定（设置）で GitHub の安定版を確認できます。ダウンロードと署名検証が終わったら、文書を保存し、インストールして再起動（安装并重启）を選びます。起動時の自動確認は無効にできます。[リリース手順（中国語）](docs/desktop-updates.md)
 
 ## サンプルを編集する
 

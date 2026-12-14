@@ -154,6 +154,7 @@ fn desktop_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>>
         true,
         &[
             &PredefinedMenuItem::about(app, Some("关于 HelloMark"), None)?,
+            &MenuItem::with_id(app, "update", "检查更新…", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::hide(app, Some("隐藏 HelloMark"))?,
             &PredefinedMenuItem::quit(app, Some("退出 HelloMark"))?,
@@ -206,6 +207,8 @@ fn main() {
         let _ = app.emit("file-menu", event.id().as_ref());
     });
     let app = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_dialog::init())
@@ -231,7 +234,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build HelloMark");
     app.run(|_handle, _event| {
-        if let tauri::RunEvent::ExitRequested { api, .. } = &_event {
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = &_event {
+            if *code == Some(tauri::RESTART_EXIT_CODE) {
+                return;
+            }
             if let Some(window) = _handle.get_webview_window("main") {
                 api.prevent_exit();
                 let _ = window.close();

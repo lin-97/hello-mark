@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-and-install">Download 1.0.0</a> ·
+  <a href="#download-and-install">Download 1.1.0</a> ·
   <a href="#try-the-sample-note">Quick start</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#development">Development</a> ·
@@ -28,15 +28,18 @@
 
 ## Download and install
 
-Choose the [HelloMark 1.0.0](https://github.com/lin-97/hello-mark/releases/tag/v1.0.0) installer for your system. The app interface and bundled examples are in Simplified Chinese.
+Choose the [HelloMark 1.1.0](https://github.com/lin-97/hello-mark/releases/tag/v1.1.0) installer for your system. The app interface and bundled examples are in Simplified Chinese.
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_x64-setup.exe) | Run the installer. |
-| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
-| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_amd64.deb) | Install the package with your system package manager. |
+| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_x64-setup.exe) | Run the installer. |
+| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
+| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_amd64.deb) | Install the package with your system package manager. |
+| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/HelloMark_1.1.0_amd64.AppImage) | Make the file executable and run it. |
 
-Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
+Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.1.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
+
+**Desktop updates** — If you use 1.0.0, install 1.1.0 manually. From 1.1.0 onward, you can check GitHub for stable releases in Settings (设置). After the download passes signature verification, save your document and choose Install and restart (安装并重启). You can turn off startup checks. [Release guide in Chinese](docs/desktop-updates.md)
 
 ## Try the sample note
 
