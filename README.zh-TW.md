@@ -1,0 +1,125 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="">
+</p>
+
+<h1 align="center">HelloMark</h1>
+
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <strong>繁體中文</strong> ·
+  <a href="README.en.md">English</a> ·
+  <a href="README.ja.md">日本語</a>
+</p>
+
+<p align="center">
+  在本機撰寫 Markdown，邊寫邊看排版。<br>
+  支援 macOS、Windows 和 Linux。
+</p>
+
+<p align="center">
+  <a href="#下載與安裝">下載 1.0.0</a> ·
+  <a href="#試寫一篇筆記">開始試寫</a> ·
+  <a href="#快速鍵">快速鍵</a> ·
+  <a href="#本機開發">本機開發</a> ·
+  <a href="LICENSE">MIT 授權</a>
+</p>
+
+![HelloMark 的週末騎行日誌，左側是檔案樹，內文包含表格、程式碼與待辦事項，右側是文件大綱](docs/editor.png)
+
+## 下載與安裝
+
+請依作業系統選擇 [HelloMark 1.0.0](https://github.com/lin-97/hello-mark/releases/tag/v1.0.0) 安裝檔。應用程式介面與內建範例使用簡體中文。
+
+| 系統 | 下載 | 安裝方法 |
+| --- | --- | --- |
+| Windows x64 | [下載 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_x64-setup.exe) | 執行安裝程式 |
+| macOS Apple Silicon | [下載 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_aarch64.dmg) | 開啟磁碟映像檔，將 HelloMark 拖到「應用程式」 |
+| Linux x64（Debian / Ubuntu） | [下載 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_amd64.deb) | 使用系統的套件管理工具安裝 |
+
+可使用 [SHA-256 校驗碼](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/SHA256SUMS.txt) 核對下載的檔案。本版未使用發行者憑證簽署，也未經 macOS 公證。若 Windows 缺少 WebView2 Runtime，首次安裝時需要連網。
+
+## 試寫一篇筆記
+
+在左側的「写作示例」開啟 [周末骑行日志.md](src/guide/写作示例/周末骑行日志.md)，就能試用畫面中的功能。首次儲存時請選擇本機路徑，內建範例會保留原樣。
+
+1. **修改里程。** 點選表格中的 `9 km` 即可修改，按 `Tab` 移到下一格。在最後一格按 `Tab` 可新增一列。按滑鼠右鍵可插入或刪除列與欄，也能調整對齊方式。
+2. **查看 Markdown 原始碼。** 勾選一項出發前的待辦事項，再點選右下角的原始碼按鈕，查看對應的 `- [x]` 標記。兩種模式共用同一份文件和復原記錄。
+3. **編輯程式碼。** 點選程式碼區塊開始編輯，離開區塊後會再次顯示行號。在開頭的圍欄標記後加上 `ts`、`rust` 或 `python` 等語言名稱，即可顯示對應的語法上色。
+4. **找回一段文字。** 開啟[工作區全文搜尋](docs/workspace-search.png)，輸入「码头」，按 Enter 跳到符合的段落。搜尋範圍涵蓋目前資料夾與子資料夾中已儲存的 Markdown 檔案，最多顯示 100 行結果。
+
+### 長篇文件與本機檔案
+
+- 右側大綱可[依章節收合](docs/folded-outline.png)。搜尋標題時，也能找到收合的子標題。[窄視窗](docs/compact.png)使用浮動大綱，內文寬度維持不變。
+- 在同一個視窗重新開啟最近 5 份已儲存的文件時，若檔案內容未變，可還原游標、捲動位置和復原記錄。
+- 暫停輸入後，HelloMark 會在本機保留目前文件的復原草稿。儲存時保留原有的 UTF-8 BOM 與換行格式。若其他程式修改了檔案，儲存前會顯示提示。
+- 先儲存文件，再貼上 PNG、JPEG、GIF 或 WebP 圖片。圖片會放在文件旁的 `assets` 資料夾。從右上角的「更多」匯出 HTML 後，移動檔案時請一併移動圖片資料夾，保持相對路徑不變。
+
+## 快速鍵
+
+| 操作 | macOS | Windows / Linux |
+| --- | --- | --- |
+| 新增文件 | ⌘ N | Ctrl + N |
+| 開啟檔案 / 資料夾 | ⌘ O / ⌘ ⇧ O | Ctrl + O / Ctrl + Shift + O |
+| 儲存 / 另存新檔 | ⌘ S / ⌘ ⇧ S | Ctrl + S / Ctrl + Shift + S |
+| 依檔名快速開啟 | ⌘ K | Ctrl + K |
+| 跳到標題 | ⌘ ⇧ K | Ctrl + Shift + K |
+| 搜尋整個工作區 | ⌘ ⇧ F | Ctrl + Shift + F |
+| 在目前文件中尋找與取代 | ⌘ F | Ctrl + F |
+| 切換即時排版與原始碼 | ⌘ / | Ctrl + / |
+| 粗體 / 斜體 | ⌘ B / ⌘ I | Ctrl + B / Ctrl + I |
+| 顯示或隱藏側邊欄 | ⌘ ⇧ L | Ctrl + Shift + L |
+| 離開專注模式 | Esc | Esc |
+
+## 本機開發
+
+HelloMark 使用 Tauri 2 和 Rust 讀寫本機檔案，介面以 React 和 CodeMirror 6 建構。編輯器只繪製可視範圍附近的內容，由 Web Worker 依修改的行更新字數與標題索引。
+
+安裝 Node.js 24、Rust 穩定版與對應平台的 [Tauri 建置相依套件](https://v2.tauri.app/start/prerequisites/)，再執行以下指令。
+
+```sh
+git clone https://github.com/lin-97/hello-mark.git
+cd hello-mark
+npm ci
+npm run desktop
+```
+
+執行 `npm run dev` 可在瀏覽器預覽介面。瀏覽器會以下載檔案的方式儲存。直接寫回原檔、監看檔案變更、貼上圖片和匯出 HTML 需要使用桌面版。
+
+<details>
+<summary>建置安裝檔</summary>
+
+| 目標 | 指令 |
+| --- | --- |
+| 目前平台 | `npm run package` |
+| macOS | `npm run tauri -- build --bundles dmg` |
+| Windows | `npm run tauri -- build --bundles nsis` |
+| Linux | `npm run tauri -- build --bundles deb` |
+
+原生建置的安裝檔位於 `src-tauri/target/release/bundle/`。若要在 macOS 上交叉編譯 Windows x64 版本，請安裝 `mingw-w64` 與 `makensis`，執行 `rustup target add x86_64-pc-windows-gnu`，再執行 `npm run package:win`。請分發 NSIS 安裝檔，其中包含 GNU 版本需要的 `WebView2Loader.dll`。
+
+</details>
+
+<details>
+<summary>測試與效能量測</summary>
+
+瀏覽器測試預設使用本機 Chrome。效能測試會讀取正式建置的檔案，請先執行第一個指令。
+
+```sh
+npm run build
+npm test
+npm run test:ui
+npm run test:perf
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+```
+
+[長篇文件測試](tests/performance.mjs)分別開啟 1.14 MB 和 10.8 MB 的文件，每份輸入 5 次，間隔 950 毫秒。`statsMs` 記錄從輸入到字數更新的時間，包含等待停止輸入的時間。`tasks` 記錄主執行緒的長時間工作。測試範圍不含輸入法組字或原生視窗的端對端輸入延遲。
+
+推送至 `dev` 或提交以 `dev` 為目標的 PR 時，會執行[自動檢查](.github/workflows/desktop.yml)。推送或手動執行工作流程時，通過檢查後還會產生三個平台的測試版，可從 [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) 下載，保留 14 天。
+
+</details>
+
+## 授權條款
+
+HelloMark 採用 [MIT 授權條款](LICENSE)。

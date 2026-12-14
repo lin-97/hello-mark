@@ -1,0 +1,125 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="">
+</p>
+
+<h1 align="center">HelloMark</h1>
+
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.en.md">English</a> ·
+  <strong>日本語</strong>
+</p>
+
+<p align="center">
+  ローカルの Markdown ファイルを、書式を確認しながら編集できます。<br>
+  macOS、Windows、Linux に対応しています。
+</p>
+
+<p align="center">
+  <a href="#ダウンロードとインストール">1.0.0 をダウンロード</a> ·
+  <a href="#サンプルを編集する">使い方</a> ·
+  <a href="#キーボードショートカット">ショートカット</a> ·
+  <a href="#開発環境">開発環境</a> ·
+  <a href="LICENSE">MIT ライセンス</a>
+</p>
+
+![HelloMark で週末のサイクリング記録を編集中。左右にファイルツリーとアウトライン、中央に表やコード、タスクを表示](docs/editor.png)
+
+## ダウンロードとインストール
+
+お使いの環境に合った [HelloMark 1.0.0](https://github.com/lin-97/hello-mark/releases/tag/v1.0.0) のインストーラーを選んでください。アプリの表示言語とサンプル文書は簡体字中国語です。
+
+| 環境 | ダウンロード | インストール方法 |
+| --- | --- | --- |
+| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_x64-setup.exe) | インストーラーを実行します。 |
+| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
+| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_amd64.deb) | パッケージマネージャーでインストールします。 |
+
+[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
+
+## サンプルを編集する
+
+左側の「写作示例」から [周末骑行日志.md](src/guide/写作示例/周末骑行日志.md)（週末のサイクリング記録）を開くと、画面例と同じ操作を試せます。初回保存時に保存先を選ぶと、元のサンプルを残したまま自分のファイルを作成できます。
+
+1. **距離を変更する。** 表の `9 km` をクリックして値を変更します。`Tab` で次のセルに移動し、最後のセルでは新しい行を追加できます。右クリックで行や列の追加・削除や文字揃えの変更もできます。
+2. **Markdown を確認する。** 出発前のタスクにチェックを入れてから右下のソースボタンを押すと、対応する `- [x]` が見えます。表示を切り替えても文書と編集履歴は共通です。
+3. **コードを編集する。** コードブロックをクリックすると編集でき、カーソルを外に移すと行番号が再び表示されます。開始フェンスに `ts`、`rust`、`python` などを指定すると、言語に応じてコードが色分けされます。
+4. **文章を探す。** [ワークスペース検索](docs/workspace-search.png) で「码头」（船着き場）と入力し、Enter で該当行に移動します。現在のフォルダーとその配下に保存された Markdown ファイルから、最大 100 行の検索結果を表示します。
+
+### 長い文書とローカルファイル
+
+- 右側のアウトラインでは[セクションを折りたたむ](docs/folded-outline.png)ことができます。折りたたんだ見出しも検索できます。[幅の狭いウィンドウ](docs/compact.png)では、本文の幅を変えずにアウトラインを重ねて表示します。
+- 同じウィンドウで直近の保存済み文書 5 件を開き直すと、ファイルの内容に変更がなければカーソル位置、スクロール位置、編集履歴が復元されます。
+- 入力が止まると復元用の下書きを端末に保存します。保存時には元の改行形式と UTF-8 BOM の有無を維持します。ほかのアプリでファイルが変更された場合は、保存前に確認を求めます。
+- 文書を保存してから PNG、JPEG、GIF、WebP 画像を貼り付けると、文書と同じ場所の `assets` フォルダーに画像が入ります。右上の「更多」メニューから書き出した HTML を移動するときは、画像の相対パスが変わらないようにフォルダーも一緒に移動してください。
+
+## キーボードショートカット
+
+| 操作 | macOS | Windows / Linux |
+| --- | --- | --- |
+| 新規作成 | ⌘ N | Ctrl + N |
+| ファイルを開く / フォルダーを開く | ⌘ O / ⌘ ⇧ O | Ctrl + O / Ctrl + Shift + O |
+| 保存 / 名前を付けて保存 | ⌘ S / ⌘ ⇧ S | Ctrl + S / Ctrl + Shift + S |
+| ファイル名で検索して開く | ⌘ K | Ctrl + K |
+| 見出しに移動 | ⌘ ⇧ K | Ctrl + Shift + K |
+| ワークスペース内を全文検索 | ⌘ ⇧ F | Ctrl + Shift + F |
+| 文書内の検索と置換 | ⌘ F | Ctrl + F |
+| 書式表示とソース表示の切り替え | ⌘ / | Ctrl + / |
+| 太字 / 斜体 | ⌘ B / ⌘ I | Ctrl + B / Ctrl + I |
+| サイドバーの表示切り替え | ⌘ ⇧ L | Ctrl + Shift + L |
+| 集中モードを終了 | Esc | Esc |
+
+## 開発環境
+
+ファイルの読み書きには Tauri 2 と Rust、編集画面には React と CodeMirror 6 を使っています。エディターは表示範囲の周辺だけを描画します。Web Worker が変更された行をもとに文字数と見出しの索引を更新します。
+
+Node.js 24、Rust の安定版、お使いの OS に必要な [Tauri のビルド環境](https://v2.tauri.app/start/prerequisites/) を用意して、次のコマンドを実行します。
+
+```sh
+git clone https://github.com/lin-97/hello-mark.git
+cd hello-mark
+npm ci
+npm run desktop
+```
+
+画面だけを確認するには `npm run dev` を実行します。ブラウザーで保存するとファイルがダウンロードされます。元のファイルへの上書き、ファイルの変更監視、画像の貼り付け、HTML の書き出しにはデスクトップ版を使ってください。
+
+<details>
+<summary>インストーラーのビルド</summary>
+
+| 対象 | コマンド |
+| --- | --- |
+| 現在の OS | `npm run package` |
+| macOS | `npm run tauri -- build --bundles dmg` |
+| Windows | `npm run tauri -- build --bundles nsis` |
+| Linux | `npm run tauri -- build --bundles deb` |
+
+ネイティブビルドの出力先は `src-tauri/target/release/bundle/` です。macOS で Windows x64 向けにクロスコンパイルするには、`mingw-w64` と `makensis` をインストールし、`rustup target add x86_64-pc-windows-gnu`、`npm run package:win` の順に実行します。配布には GNU ビルドに必要な `WebView2Loader.dll` が含まれる NSIS インストーラーを使ってください。
+
+</details>
+
+<details>
+<summary>テストとパフォーマンス測定</summary>
+
+ブラウザーテストは既定でローカルの Chrome を使います。性能テストでは本番用のビルドを読み込むため、最初のコマンドから実行してください。
+
+```sh
+npm run build
+npm test
+npm run test:ui
+npm run test:perf
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+```
+
+[長文テスト](tests/performance.mjs)では 1.14 MB と 10.8 MB の文書を開き、それぞれ 950 ミリ秒間隔で 5 回入力します。`statsMs` は入力から文字数の更新までの時間で、入力が止まるまでの待機時間を含みます。`tasks` はメインスレッド上の長時間タスクを記録します。IME の変換処理やネイティブウィンドウの入出力全体の遅延は測定対象外です。
+
+`dev` へのプッシュと `dev` 宛てのプルリクエストで[自動チェック](.github/workflows/desktop.yml)を実行します。プッシュ時と手動実行時は、チェックに合格すると 3 つの OS 向けにテスト版をビルドします。テスト版は [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) から 14 日間ダウンロードできます。
+
+</details>
+
+## ライセンス
+
+HelloMark は [MIT ライセンス](LICENSE) で配布しています。

@@ -5,12 +5,19 @@
 <h1 align="center">HelloMark</h1>
 
 <p align="center">
+  <strong>简体中文</strong> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.en.md">English</a> ·
+  <a href="README.ja.md">日本語</a>
+</p>
+
+<p align="center">
   在本地写 Markdown，边写边看排版。<br>
   适用于 macOS、Windows 和 Linux。
 </p>
 
 <p align="center">
-  <a href="#下载测试版">下载测试版</a> ·
+  <a href="#下载与安装">下载 1.0.0</a> ·
   <a href="#试写一篇笔记">上手试写</a> ·
   <a href="#快捷键">快捷键</a> ·
   <a href="#本地开发">本地开发</a> ·
@@ -19,17 +26,17 @@
 
 ![HelloMark 中的周末骑行日志，左侧是文件树，正文包含表格、代码和任务，右侧是文档大纲](docs/editor.png)
 
-## 下载测试版
+## 下载与安装
 
-登录 GitHub，打开 [HelloMark 桌面构建](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml)，选择 `dev` 分支最近一次成功的推送记录。在页面底部的 **Artifacts** 下载对应压缩包，解压后安装。
+选择适合你电脑的 [HelloMark 1.0.0](https://github.com/lin-97/hello-mark/releases/tag/v1.0.0) 安装包。应用界面和内置示例使用简体中文。
 
-| 系统 | 下载项 | 安装文件 |
+| 系统 | 下载 | 安装方法 |
 | --- | --- | --- |
-| Windows x64 | `HelloMark-Windows-x64` | `.exe` |
-| macOS Apple Silicon | `HelloMark-macOS-arm64` | `.dmg` |
-| Linux x64（Debian / Ubuntu） | `HelloMark-Linux-x64` | `.deb` |
+| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_x64-setup.exe) | 运行安装程序 |
+| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
+| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/HelloMark_1.0.0_amd64.deb) | 用系统的软件包管理器安装 |
 
-测试包保留 14 天，未配置发布签名或 macOS 公证。Windows 首次安装时，若缺少 WebView2 Runtime，需要联网安装该组件。
+可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.0.0/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
 
 ## 试写一篇笔记
 
@@ -109,7 +116,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 [长文测试](tests/performance.mjs) 分别打开 1.14 MB 和 10.8 MB 的文档，每篇输入 5 次，间隔 950 毫秒。`statsMs` 是从输入到字数更新的耗时，包含等待停笔的时间。`tasks` 记录主线程长任务。测试范围不含系统输入法组词和原生窗口的端到端输入延迟。
 
-向 `dev` 推送代码或提交以 `dev` 为目标的 PR 会触发[自动检查](.github/workflows/desktop.yml)。推送和手动运行在检查通过后会继续生成三平台测试包。
+向 `dev` 推送代码或提交以 `dev` 为目标的 PR 会触发[自动检查](.github/workflows/desktop.yml)。推送和手动运行在检查通过后会继续生成三平台测试包，可从 [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) 下载，保留 14 天。
 
 </details>
 
