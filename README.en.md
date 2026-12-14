@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-and-install">Download 1.2.0</a> ·
+  <a href="#download-and-install">Download 1.3.0</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#development">Development</a> ·
@@ -28,20 +28,20 @@
 
 ## Download and install
 
-Choose the [HelloMark 1.2.0](https://github.com/lin-97/hello-mark/releases/tag/v1.2.0) installer for your system. The app interface is in Simplified Chinese.
+Choose the [HelloMark 1.3.0](https://github.com/lin-97/hello-mark/releases/tag/v1.3.0) installer for your system. The app interface is in Simplified Chinese.
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_x64-setup.exe) | Run the installer. |
-| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
-| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_amd64.deb) | Install the package with your system package manager. |
-| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_amd64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_x64-setup.exe) | Run the installer. |
+| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
+| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_amd64.deb) | Install the package with your system package manager. |
+| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_amd64.AppImage) | Make the file executable and run it. |
 
-Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
+Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
 
-**macOS**　If macOS reports that 1.1.0 is damaged, download the 1.2.0 DMG and replace HelloMark in Applications. If macOS cannot verify the developer, check the download source and SHA-256, then see [Apple’s guidance](https://support.apple.com/en-us/102445).
+**macOS**　If macOS reports that 1.1.0 is damaged, download the 1.3.0 DMG and replace HelloMark in Applications. If macOS cannot verify the developer, check the download source and SHA-256, then see [Apple’s guidance](https://support.apple.com/en-us/102445).
 
-**Desktop updates** — Install 1.2.0 manually if you use 1.0.0. In 1.1.x, choose More → Check for updates (更多 → 检查更新). Once the download passes signature verification, save your document and choose Install and restart (安装并重启). To disable startup checks, open Settings (设置). [Release guide in Chinese](docs/desktop-updates.md)
+**Desktop updates** — Install 1.3.0 manually if you use 1.0.0. In 1.1.x, choose More → Check for updates (更多 → 检查更新). Once the download passes signature verification, save your document and choose Install and restart (安装并重启). To disable startup checks, open Settings (设置). [Release guide in Chinese](docs/desktop-updates.md)
 
 ## Quick start
 
@@ -59,7 +59,7 @@ A blue up arrow appears next to Settings when a new version is available. Hover 
 - [Collapse sections](docs/folded-outline.png) in the outline on the right. Heading search still finds nested headings inside collapsed sections. In [narrow windows](docs/compact.png), the outline floats over the editor so the text keeps its width.
 - Reopen any of your five most recently saved documents in the same window to restore the cursor, scroll position and undo history, provided the file contents are unchanged.
 - When you pause typing, HelloMark keeps a local recovery draft. Saving preserves the original line endings and UTF-8 BOM, if present. If another app has changed the file, HelloMark prompts you before saving.
-- Paste PNG, JPEG, GIF or WebP images directly. New notes and the browser version embed them in Markdown. For a saved desktop note, new images go into an adjacent `assets` folder. Keep relative paths intact when moving a note or an HTML export.
+- Paste PNG, JPEG, GIF or WebP images directly. The browser embeds images in Markdown. Saved desktop notes use an adjacent `assets` folder. Keep relative paths intact when moving notes or HTML exports. Starting with 1.3.0, the first desktop save also moves images pasted in this session to `assets` by default. Disable this in Settings to keep them embedded.
 
 ## Keyboard shortcuts
 
@@ -122,7 +122,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 ```
 
-The [large document test](tests/performance.mjs) opens 1.14 MB and 10.8 MB documents and inserts text five times per document at 950 ms intervals. `statsMs` measures the delay from input to the character count update, including the debounce interval. `tasks` records long tasks on the main thread. The test excludes IME composition and end-to-end input latency in native windows.
+The [performance test](tests/performance.mjs) opens 1.14 MB and 10.8 MB documents and files with many headings, a large table, a long code block or embedded images. Each case checks 100 consecutive text insertions, editor element count, estimated input-to-frame time (P95 ≤ 32 ms), character counts and main-thread long tasks. It does not measure system IME composition or native end-to-end latency.
 
 Pushes to `dev` and pull requests targeting `dev` trigger [automated checks](.github/workflows/desktop.yml). Pushes and manual runs also build installers for all three platforms after checks pass. The test builds are available in [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) for 14 days.
 

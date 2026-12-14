@@ -213,23 +213,23 @@ export function WorkspaceSearch({
   useEffect(() => {
     const text = query.trim()
     if (!text) return
-    let current = true
+    const controller = new AbortController()
     const timer = window.setTimeout(() => {
-      searchFolder(folder, text).then(
+      searchFolder(folder, text, controller.signal).then(
         (results) => {
-          if (!current) return
+          if (controller.signal.aborted) return
           setHits(results)
           setMessage(
             results.length === 100 ? '显示前 100 条匹配' : results.length ? '' : '未找到匹配内容',
           )
         },
         (error) => {
-          if (current) setMessage(String(error))
+          if (!controller.signal.aborted) setMessage(String(error))
         },
       )
     }, 200)
     return () => {
-      current = false
+      controller.abort()
       clearTimeout(timer)
     }
   }, [query, folder])

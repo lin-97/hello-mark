@@ -1,7 +1,7 @@
 use serde::Serialize;
 use std::{
     fs,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::Path,
 };
 use tempfile::NamedTempFile;
@@ -14,16 +14,18 @@ pub fn is_markdown(path: &Path) -> bool {
     )
 }
 
-#[derive(Serialize)]
-pub struct Document {
-    pub text: String,
-    pub revision: String,
-}
-
-pub fn read(path: &Path, known: Option<&str>) -> Result<Option<Document>, String> {
-    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let revision = fingerprint(text.as_bytes());
-    Ok((known != Some(&revision)).then_some(Document { text, revision }))
+// Raw IPC: a 64-byte hexadecimal BLAKE3 revision followed by the original
+// bytes. An unchanged document has no payload (an empty file still has a hash).
+pub fn read(path: &Path, known: Option<&str>) -> Result<Vec<u8>, String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut data = vec![0; 64];
+    file.read_to_end(&mut data).map_err(|e| e.to_string())?;
+    let revision = fingerprint(&data[64..]);
+    if known == Some(&revision) {
+        return Ok(Vec::new());
+    }
+    data[..64].copy_from_slice(revision.as_bytes());
+    Ok(data)
 }
 
 fn fingerprint(bytes: &[u8]) -> String {
@@ -97,6 +99,7 @@ pub fn search(
     dir: &Path,
     query: &str,
     allowed: impl Fn(&Path) -> bool,
+    cancelled: impl Fn() -> bool,
 ) -> Result<Vec<Match>, String> {
     let mut hits = Vec::new();
     let needle = query.trim().to_lowercase();
@@ -106,6 +109,9 @@ pub fn search(
     let mut pending = vec![dir.to_path_buf()];
     while let Some(folder) = pending.pop() {
         for entry in list(&folder)? {
+            if cancelled() {
+                return Ok(Vec::new());
+            }
             let path = Path::new(&entry.id);
             if !allowed(path) {
                 continue;
@@ -117,14 +123,31 @@ pub fn search(
             let Ok(file) = fs::File::open(path) else {
                 continue;
             };
-            for (index, line) in BufReader::new(file).lines().enumerate() {
-                let Ok(line) = line else { break };
-                let lower = line.to_lowercase();
+            let mut reader = BufReader::new(file);
+            let mut line = String::new();
+            let mut number = 0;
+            loop {
+                if cancelled() {
+                    return Ok(Vec::new());
+                }
+                line.clear();
+                if !matches!(reader.read_line(&mut line), Ok(n) if n > 0) {
+                    break;
+                }
+                number += 1;
+                let line = line.trim_end_matches(['\r', '\n']);
+                let folded;
+                let lower = if line.chars().any(char::is_uppercase) {
+                    folded = line.to_lowercase();
+                    &folded
+                } else {
+                    line
+                };
                 if let Some(pos) = lower.find(&needle) {
                     let start = lower[..pos].chars().count().saturating_sub(32);
                     hits.push(Match {
                         id: entry.id.clone(),
-                        line: index + 1,
+                        line: number,
                         excerpt: line.chars().skip(start).take(140).collect(),
                     });
                     if hits.len() == 100 {
@@ -161,18 +184,18 @@ mod tests {
         let path = dir.path().join("文稿.md");
         let initial = "\u{feff}# 标题\r\n\r\n🙂\r\n";
         let revision = save(&path, initial, None).unwrap();
-        assert_eq!(read(&path, None).unwrap().unwrap().text, initial);
-        assert!(read(&path, Some(&revision)).unwrap().is_none());
+        assert_eq!(
+            read(&path, None).unwrap(),
+            format!("{revision}{initial}").as_bytes()
+        );
+        assert!(read(&path, Some(&revision)).unwrap().is_empty());
         let new = save(&path, "edited", Some(&revision)).unwrap();
         assert_ne!(new, revision);
         assert_eq!(
             save(&path, "stale", Some(&revision)).unwrap_err(),
             "EXTERNAL_CHANGE"
         );
-        assert_eq!(
-            read(&path, Some(&revision)).unwrap().unwrap().text,
-            "edited"
-        );
+        assert_eq!(&read(&path, Some(&revision)).unwrap()[64..], b"edited");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
@@ -197,12 +220,34 @@ mod tests {
         for name in ["ignored.txt", ".hidden.md", "private.md"] {
             fs::write(root.join(name), "Hello 编辑器").unwrap();
         }
-        let hits = search(root, "HELLO 编辑", |p| !p.ends_with("private.md")).unwrap();
+        let hits = search(root, "HELLO 编辑", |p| !p.ends_with("private.md"), || false).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].line, 2);
         assert_eq!(hits[0].excerpt, "🙂 Hello 编辑器");
         fs::write(root.join("many.md"), "hello\n".repeat(150)).unwrap();
-        assert_eq!(search(root, "hello", |_| true).unwrap().len(), 100);
+        assert_eq!(
+            search(root, "hello", |_| true, || false).unwrap().len(),
+            100
+        );
+    }
+
+    #[test]
+    fn cancel_stops_a_scan_inside_the_current_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("many.md"), "中文\n".repeat(200)).unwrap();
+        let checks = std::cell::Cell::new(0);
+        let hits = search(
+            dir.path(),
+            "中文",
+            |_| true,
+            || {
+                checks.set(checks.get() + 1);
+                checks.get() == 10
+            },
+        )
+        .unwrap();
+        assert_eq!(checks.get(), 10);
+        assert!(hits.is_empty());
     }
 
     #[test]

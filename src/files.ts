@@ -35,23 +35,48 @@ export async function loadFile(id: string, previous?: FileData) {
       new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(await file.arrayBuffer()),
     )
   }
-  const data = await invoke<{ text: string; revision: string } | null>('read_document', {
+  const data = await invoke<ArrayBuffer>('read_document', {
     path: id,
     revision: previous?.revision,
   })
-  return data ? makeDoc(id, data.text, data.revision) : previous!
+  if (!data.byteLength) return previous!
+  // Keep the original BOM for decodeText. The prefix is the hex BLAKE3 revision.
+  const revision = new TextDecoder().decode(new Uint8Array(data, 0, 64))
+  const text = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(
+    new Uint8Array(data, 64),
+  )
+  return makeDoc(id, text, revision)
 }
 
 export type SearchHit = { id: string; line: number; excerpt: string }
 
-export async function searchFolder(folder: string, query: string): Promise<SearchHit[]> {
-  if (isLocal(folder)) return invoke('search_folder', { path: folder, query })
+let searchId = 0
+export async function searchFolder(
+  folder: string,
+  query: string,
+  signal: AbortSignal,
+): Promise<SearchHit[]> {
+  if (isLocal(folder)) {
+    const requestId = ++searchId
+    const cancel = () => void invoke('cancel_search', { requestId })
+    signal.addEventListener('abort', cancel)
+    return invoke<SearchHit[]>('search_folder', { path: folder, query, requestId }).finally(() =>
+      signal.removeEventListener('abort', cancel),
+    )
+  }
   const hits: SearchHit[] = []
   const ids = [...browserFiles.keys()].filter((id) => id.startsWith(folder + '/'))
   const needle = query.toLowerCase()
   for (const id of ids) {
+    if (signal.aborted) return []
     const { text } = await loadFile(id)
-    for (const [i, line] of text.split('\n').entries()) {
+    let startOfLine = 0
+    for (let i = 0; startOfLine < text.length; i++) {
+      if (i && i % 4096 === 0) await new Promise((resolve) => setTimeout(resolve, 0))
+      if (signal.aborted) return []
+      const end = text.indexOf('\n', startOfLine)
+      const line = text.slice(startOfLine, end < 0 ? text.length : end)
+      startOfLine += line.length + 1
       const pos = line.toLowerCase().indexOf(needle)
       if (pos < 0) continue
       const start = Math.max(0, pos - 32)
@@ -123,10 +148,11 @@ export function download(name: string, text: string, type = 'text/markdown') {
 export async function imageSource(id: string, image: File): Promise<string> {
   if (!/^image\/(png|jpeg|gif|webp)$/.test(image.type)) throw Error('仅支持 PNG、JPEG、GIF 和 WebP 图片')
   if (isLocal(id)) {
-    return invoke<string>('save_image', {
-      document: id,
-      bytes: Array.from(new Uint8Array(await image.arrayBuffer())),
-      extension: image.type.slice(6).replace('jpeg', 'jpg'),
+    return invoke<string>('save_image', await image.arrayBuffer(), {
+      headers: {
+        'x-document': encodeURIComponent(id),
+        'x-extension': image.type.slice(6).replace('jpeg', 'jpg'),
+      },
     })
   }
   // New notes and single-file pickers have no writable sibling directory.
@@ -138,12 +164,19 @@ export async function imageSource(id: string, image: File): Promise<string> {
   })
 }
 
-export async function writeFile(file: FileData, content: string, saveAs: boolean, folder: string) {
-  const text = encodeText(content, file.format)
+export async function writeFile(
+  file: FileData,
+  content: string,
+  saveAs: boolean,
+  folder: string,
+  pasted?: ReadonlyMap<string, File>,
+) {
+  const images: { from: number; to: number; insert: string }[] = []
   if (!desktop) {
+    const text = encodeText(content, file.format)
     download(nameOf(file.id), text)
     if (browserFiles.has(file.id)) browserFiles.set(file.id, new File([text], nameOf(file.id)))
-    return makeDoc(file.id, text)
+    return { result: makeDoc(file.id, text), images }
   }
   let path = file.id
   if (saveAs || !isLocal(file.id)) {
@@ -156,12 +189,33 @@ export async function writeFile(file: FileData, content: string, saveAs: boolean
     if (!chosen) return null
     path = markdownFile.test(chosen) ? chosen : chosen + '.md'
   }
+  // Only move images pasted into this untitled note. Leave hand-written
+  // data URLs and existing files alone. The picker has granted the path.
+  if (pasted?.size && !isLocal(file.id)) {
+    const paths = new Map<string, string>()
+    const parts: string[] = []
+    let offset = 0
+    for (const match of content.matchAll(/!\[[^\]\n]*\]\((data:image\/\w+;base64,[A-Za-z0-9+/=]+)\)/g)) {
+      const src = match[1]
+      const image = pasted.get(src)
+      if (!image) continue
+      const insert = paths.get(src) ?? (await imageSource(path, image))
+      paths.set(src, insert)
+      const to = match.index + match[0].length - 1
+      const from = to - src.length
+      images.push({ from, to, insert })
+      parts.push(content.slice(offset, from), insert)
+      offset = to
+    }
+    content = parts.join('') + content.slice(offset)
+  }
+  const text = encodeText(content, file.format)
   const revision = await invoke<string>('save_document', {
     path,
     text,
     revision: path === file.id ? file.revision : null,
   })
-  return makeDoc(path, text, revision)
+  return { result: makeDoc(path, text, revision), images }
 }
 
 export async function exportHTML(file: FileData, text: string) {
