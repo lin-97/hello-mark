@@ -276,8 +276,12 @@ header {
   color: #707070;
   padding: 0 0 11px 16px;
 }
-.outline button {
+.heading-row {
   position: relative;
+}
+.heading-link {
+  position: relative;
+  height: 100%;
   display: block;
   border-left: 1px solid #dedede;
   border-radius: 0 4px 4px 0;
@@ -287,14 +291,26 @@ header {
   text-align: left;
   font-size: 14px;
 }
-.outline button.current {
+.heading-link.current {
   color: #181818;
   font-weight: 600;
   border-left: 3px solid #222;
   text-indent: -2px;
 }
-.outline button:hover {
+.heading-link:hover {
   background: #f7f7f7;
+}
+.fold-heading {
+  position: absolute;
+  top: 5px;
+  height: 22px;
+  width: 22px;
+  color: #666;
+  border-radius: 5px;
+}
+.fold-heading svg.lucide {
+  width: 14px;
+  height: 14px;
 }
 .outline.floating {
   position: absolute;
@@ -319,12 +335,12 @@ header {
 .floating .outline-items {
   margin-top: 6px;
 }
-.floating button {
+.floating .heading-link {
   border: none;
   border-radius: 5px;
   text-indent: 0;
 }
-.floating button.current {
+.floating .heading-link.current {
   background: var(--selected);
 }
 .modal.wide {
@@ -334,6 +350,39 @@ header {
   margin: 10px 0 0;
   font-size: 13px;
   text-align: center;
+}
+.search-hits .result button > span {
+  width: 100%;
+}
+.hit-location {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.hit-location strong {
+  font-size: 14px;
+  font-weight: 550;
+  color: #222;
+  max-width: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hit-location span:last-child {
+  margin-left: auto;
+}
+.search-hits .result small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: #535353;
+}
+.search-hits mark {
+  background: #dedede;
+  color: #171717;
+  padding: 1px 2px;
+  font-weight: 600;
+  border-radius: 3px;
 }
 footer {
   justify-content: flex-end;

@@ -208,11 +208,14 @@ test('workspace text search opens the matching line', async ({ page }) => {
   const field = page.getByPlaceholder('搜索 Markdown 正文')
   await field.fill('临时文件')
   await expect(page.locator('.results')).toContainText('系统架构.md')
+  await expect(page.locator('.results mark').first()).toHaveText('临时文件')
+  await page.screenshot({ path: 'test-results/workspace-search.png' })
   await field.press('Enter')
   await expect(page.locator('.md-h1')).toHaveText('系统架构')
   await expect
     .poll(() => page.evaluate(() => getSelection()?.anchorNode?.textContent))
     .toContain('Rust 负责读取')
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe('临时文件')
 })
 
 test('table controls float, resize, align, add and delete without shifting on focus', async ({
@@ -401,4 +404,75 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
   await page.getByRole('button', { name: '切换即时排版' }).click()
   await expect(image).toHaveAttribute('width', '240')
   await expect(image).toHaveAttribute('height', '100')
+})
+
+test('collapsing a section hides only descendants, preserves navigation and survives edits', async ({
+  page,
+}) => {
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('ControlOrMeta+o'),
+  ])
+  const text = [
+    '# 研发笔记',
+    '',
+    '项目记录',
+    '',
+    '## 接口',
+    '',
+    '### 请求',
+    '',
+    '#### 参数',
+    '',
+    '### 响应',
+    '',
+    '## 验收',
+    '',
+    '### 清单',
+  ].join('\n')
+  await picker.setFiles({ name: '大纲测试.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  const outline = page.locator('.outline:not(.floating)')
+  await outline.getByRole('button', { name: '折叠接口' }).click()
+  await expect(outline.locator('.heading-link')).toHaveText(['接口', '验收', '清单'])
+  await page.screenshot({ path: 'test-results/folded-outline.png' })
+  await page.locator('.cm-line').filter({ hasText: '项目记录' }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' 更新')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('## 实现')
+  await expect(outline.locator('.heading-link')).toHaveText(['实现', '接口', '验收', '清单'])
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  const input = page.getByPlaceholder('定位标题')
+  await input.fill('参数')
+  await input.press('Enter')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await outline.getByRole('button', { name: '展开接口' }).click()
+  await expect(outline.locator('.heading-link')).toHaveText([
+    '实现',
+    '接口',
+    '请求',
+    '参数',
+    '响应',
+    '验收',
+    '清单',
+  ])
+})
+
+test('async outline follows code fences, undo and distinct top-level headings', async ({ page }) => {
+  const [picker] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('ControlOrMeta+o'),
+  ])
+  const text = '# 第一章\n\n~~~\n## 代码注释\n~~~\n\n# 第二章\n\n正文'
+  await picker.setFiles({ name: '长篇.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  const titles = page.locator('.outline .heading-link')
+  await expect(titles).toHaveText(['第一章', '第二章'])
+  await page.getByRole('button', { name: '切换源码模式' }).click()
+  const start = page.locator('.cm-line').filter({ hasText: '~~~' }).first()
+  await start.click()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Delete')
+  await expect(titles).toHaveText(['代码注释'])
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(titles).toHaveText(['第一章', '第二章'])
 })

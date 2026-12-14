@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Text } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import type { Text, ChangeDesc } from '@codemirror/state'
+import { EditorView, type ViewUpdate } from '@codemirror/view'
 import { openSearchPanel } from '@codemirror/search'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Group, Panel, Separator } from 'react-resizable-panels'
@@ -28,7 +28,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { watch } from '@tauri-apps/plugin-fs'
 import { nameOf, type Heading } from './document'
 import AnalysisWorker from './analysis.worker?worker'
-import { Editor, jump, jumpToLine, captureSession } from './editor/Editor'
+import { analysisInput } from './analysis'
+import { Editor, jump, jumpToMatch, captureSession, type SearchTarget } from './editor/Editor'
 import {
   choose,
   blank,
@@ -47,7 +48,7 @@ import {
 } from './files'
 import { IconButton, Menu, Modal, type Action } from './ui/Controls'
 import { Files, Finder, flatten, type FinderMode } from './ui/Files'
-import { Outline, WorkspaceSearch } from './ui/Navigation'
+import { findSection, Outline, WorkspaceSearch } from './ui/Navigation'
 import { getDraft, setDraft } from './draft'
 
 const loadList = (key: string): string[] => JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -69,10 +70,11 @@ export default function App() {
   const [section, setSection] = useState(0)
   const cache = useRef(new Map<string, { file: FileData; editor: ReturnType<typeof captureSession> }>())
   const restoreEditor = useRef<ReturnType<typeof captureSession> | undefined>(undefined)
-  const openLine = useRef<number | undefined>(undefined)
+  const searchTarget = useRef<SearchTarget | undefined>(undefined)
   const worker = useRef<Worker | null>(null)
   const revision = useRef(0)
   const analysisTimer = useRef(0)
+  const pending = useRef<{ before: Text; changes: ChangeDesc } | null>(null)
   const [sidebar, setSidebar] = useState(innerWidth >= 850)
   const [outline, setOutline] = useState(true)
   const [floating, setFloating] = useState(false)
@@ -103,7 +105,7 @@ export default function App() {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const analyzer = new AnalysisWorker()
     worker.current = analyzer
     analyzer.onmessage = ({ data }) => {
@@ -133,9 +135,10 @@ export default function App() {
   function toggleStar(id: string) {
     setStars((items) => (items.includes(id) ? items.filter((i) => i !== id) : [id, ...items]))
   }
-  function load(doc: FileData, index?: number, restore = false, line?: number) {
+  function load(doc: FileData, index?: number, restore = false, target?: SearchTarget) {
     clearTimeout(draftTimer.current)
     clearTimeout(analysisTimer.current)
+    pending.current = null
     const old = active.current
     const editor = view.current
     if (
@@ -151,7 +154,7 @@ export default function App() {
     cache.current.delete(doc.id)
     if (cache.current.size > 5) cache.current.delete(cache.current.keys().next().value!)
     restoreEditor.current = !restore && last && last.file.text === doc.text ? last.editor : undefined
-    openLine.current = line
+    searchTarget.current = target
     setFloating(false)
     saved.current = null
     recovered.current = restore
@@ -171,19 +174,22 @@ export default function App() {
     })
     if (innerWidth < 850) setSidebar(false)
   }
-  function onEdit(doc: Text) {
+  function onEdit({ state, startState, changes }: ViewUpdate) {
+    const doc = state.doc
     const changed = recovered.current || !saved.current?.eq(doc)
     setDirty(changed)
     const id = ++revision.current
     clearTimeout(analysisTimer.current)
     clearTimeout(draftTimer.current)
-    let snapshot: string | undefined
-    const text = () => (snapshot ??= doc.toString())
+    if (pending.current) pending.current.changes = pending.current.changes.composeDesc(changes)
+    else pending.current = { before: startState.doc, changes }
     analysisTimer.current = window.setTimeout(() => {
-      worker.current!.postMessage({ revision: id, text: text() })
-    }, 350)
+      const batch = pending.current!
+      pending.current = null
+      worker.current!.postMessage({ revision: id, ...analysisInput(batch.before, doc, batch.changes) })
+    }, 100)
     draftTimer.current = window.setTimeout(() => {
-      setDraft(changed ? { ...active.current, text: text() } : null).catch(report)
+      setDraft(changed ? { ...active.current, text: doc.toString() } : null).catch(report)
     }, 700)
   }
   function discard() {
@@ -264,13 +270,13 @@ export default function App() {
       ],
     })
   }
-  function openId(id: string, index?: number, line?: number) {
+  function openId(id: string, index?: number, target?: SearchTarget) {
     setFinder(null)
-    if (line && id === file.id) jumpToLine(view.current!, line)
+    if (target && id === file.id) jumpToMatch(view.current!, target)
     if (!id || id === file.id) return
     confirmLeave(() =>
       loadFile(id, cache.current.get(id)?.file)
-        .then((doc) => load(doc, index, false, line))
+        .then((doc) => load(doc, index, false, target))
         .catch(report),
     )
   }
@@ -502,18 +508,13 @@ export default function App() {
   ]
   const titles = useMemo(() => {
     const headings = stats?.headings ?? []
-    return headings.length > 1 && headings[0].level === 1 ? headings.slice(1) : headings
+    const hasRoot =
+      headings.length > 1 && headings[0].level === 1 && !headings.some((h, i) => i > 0 && h.level === 1)
+    return hasRoot ? headings.slice(1) : headings
   }, [stats])
   function trackSection(at: number) {
     offset.current = at
-    let left = 0,
-      right = titles.length
-    while (left < right) {
-      const mid = (left + right) >>> 1
-      if (titles[mid].from <= at) left = mid + 1
-      else right = mid
-    }
-    setSection(Math.max(0, left - 1))
+    setSection(findSection(titles, at))
   }
   useEffect(() => trackSection(offset.current), [titles])
   const hasSidebar = sidebar && !focus
@@ -663,12 +664,17 @@ export default function App() {
                   source={source}
                   onEdit={onEdit}
                   restore={restoreEditor.current}
-                  line={openLine.current}
+                  target={searchTarget.current}
                   onActive={trackSection}
                   onImage={(blob) => insertImage(blob).catch(report)}
                 />
                 {showOutline && (
-                  <Outline titles={titles} active={section} select={(h) => jump(view.current!, h)} />
+                  <Outline
+                    key={'outline-' + session}
+                    titles={titles}
+                    active={section}
+                    select={(h) => jump(view.current!, h)}
+                  />
                 )}
                 {floating && (
                   <Outline
@@ -699,9 +705,9 @@ export default function App() {
           <WorkspaceSearch
             folder={folder}
             close={() => setSearching(false)}
-            select={(hit) => {
+            select={(hit, query) => {
               setSearching(false)
-              openId(hit.id, undefined, hit.line)
+              openId(hit.id, undefined, { line: hit.line, query })
             }}
           />
         )}
