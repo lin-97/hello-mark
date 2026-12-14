@@ -1,5 +1,11 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+
+async function openFileChooser(page: Page) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+o')
+  return chooser
+}
 
 test.beforeEach(async ({ page }) => {
   page.on('pageerror', (error) => {
@@ -78,10 +84,7 @@ test('quick open, outline, search and settings', async ({ page }) => {
 })
 
 test('opens a real UTF-8 file, keeps BOM and CRLF through edits and download', async ({ page }) => {
-  const [dialog] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const dialog = await openFileChooser(page)
   await dialog.setFiles({
     name: '测试.md',
     mimeType: 'text/markdown',
@@ -99,10 +102,7 @@ test('opens a real UTF-8 file, keeps BOM and CRLF through edits and download', a
 
 for (const count of [19000, 180000])
   test('large file preserves edits while switching modes, paragraphs ' + count, async ({ page }) => {
-    const [dialog] = await Promise.all([
-      page.waitForEvent('filechooser'),
-      page.keyboard.press('ControlOrMeta+o'),
-    ])
+    const dialog = await openFileChooser(page)
     const data = Buffer.from(
       '# 长文\n\n' + '用中文和 English 连续编写长篇 Markdown 文档。\n\n'.repeat(count),
     )
@@ -145,10 +145,7 @@ test('Rust uses the same syntax colors in preview, inline editing and source', a
 test('language-aware code blocks distinguish JS strings and numbers and preserve Markdown', async ({
   page,
 }) => {
-  const [picker] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const picker = await openFileChooser(page)
   const text = [
     '# 配色',
     '',
@@ -273,10 +270,7 @@ test('editing above mapped widgets keeps their targets, Markdown and worker outl
 test('restores cursor, scroll and undo for saved files and discards unsaved changes', async ({
   page,
 }) => {
-  const [dialog] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const dialog = await openFileChooser(page)
   await dialog.setFiles({
     name: '会话.md',
     mimeType: 'text/markdown',
@@ -314,10 +308,7 @@ test('restores cursor, scroll and undo for saved files and discards unsaved chan
 })
 
 test('large outlines keep a bounded DOM and allow jumping to the last heading', async ({ page }) => {
-  const [dialog] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const dialog = await openFileChooser(page)
   const text =
     '# 长大纲\n\n' +
     Array.from({ length: 5000 }, (_, i) => '## 小节 ' + (i + 1) + '\n\n段落内容\n\n').join('')
@@ -338,10 +329,7 @@ test('large outlines keep a bounded DOM and allow jumping to the last heading', 
 })
 
 test('deleting and restoring a fence reparses the affected blocks', async ({ page }) => {
-  const [dialog] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const dialog = await openFileChooser(page)
   const text = ['# 样例', '', '~~~', 'plain', '~~~', '', '## 标题', '', '- [ ] 任务'].join('\n')
   await dialog.setFiles({ name: '区块.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
   await page.locator('.code-widget pre div').first().click()
@@ -409,10 +397,7 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
 test('collapsing a section hides only descendants, preserves navigation and survives edits', async ({
   page,
 }) => {
-  const [picker] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const picker = await openFileChooser(page)
   const text = [
     '# 研发笔记',
     '',
@@ -459,10 +444,7 @@ test('collapsing a section hides only descendants, preserves navigation and surv
 })
 
 test('async outline follows code fences, undo and distinct top-level headings', async ({ page }) => {
-  const [picker] = await Promise.all([
-    page.waitForEvent('filechooser'),
-    page.keyboard.press('ControlOrMeta+o'),
-  ])
+  const picker = await openFileChooser(page)
   const text = '# 第一章\n\n~~~\n## 代码注释\n~~~\n\n# 第二章\n\n正文'
   await picker.setFiles({ name: '长篇.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
   const titles = page.locator('.outline .heading-link')

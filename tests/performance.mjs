@@ -15,7 +15,7 @@ try {
     await page.locator('.outline button').first().waitFor()
     const [dialog] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.keyboard.press('ControlOrMeta+o'),
+      page.getByLabel('Markdown 编辑区').press('ControlOrMeta+o'),
     ])
     const data = Buffer.from(
       '# 长文\n\n' + '用中文和 English 连续编写长篇 Markdown 文档。\n\n'.repeat(count),
