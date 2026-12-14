@@ -1,0 +1,214 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { EditorState, Prec, type Text } from '@codemirror/state'
+import { EditorView, keymap, lineNumbers, placeholder } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { search, searchKeymap } from '@codemirror/search'
+import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { languages } from '@codemirror/language-data'
+import { codeHighlight } from './highlight'
+import { tags } from '@lezer/highlight'
+import { Bold, Code, Italic, Link, Strikethrough } from 'lucide-react'
+import { live, mode } from './live'
+import { desktop, type FileData } from '../files'
+import { analyze, type Heading } from '../document'
+import './editor.css'
+
+const markdownStyle = HighlightStyle.define([
+  { tag: [tags.strong, tags.heading], fontWeight: '600' },
+  { tag: [tags.meta], color: '#707070' },
+  { tag: tags.emphasis, fontStyle: 'italic' },
+  { tag: tags.link, textDecoration: 'underline' },
+])
+
+export function format(view: EditorView, left: string, right = left) {
+  const { doc, selection } = view.state
+  const { from, to } = selection.main
+  const text = doc.sliceString(from, to)
+  const unwrap =
+    from >= left.length &&
+    doc.sliceString(from - left.length, from) === left &&
+    doc.sliceString(to, to + right.length) === right
+  const anchor = unwrap ? from - left.length : from + left.length
+  view.dispatch({
+    changes: unwrap
+      ? { from: anchor, to: to + right.length, insert: text }
+      : { from, to, insert: left + text + right },
+    selection: { anchor, head: anchor + text.length },
+    userEvent: 'input.format',
+  })
+  view.focus()
+  return true
+}
+
+const sourceMode = [
+  lineNumbers(),
+  syntaxHighlighting(markdownStyle),
+  EditorView.editorAttributes.of({ class: 'source-mode' }),
+]
+const actions = [
+  ['加粗', Bold, '**'],
+  ['斜体', Italic, '*'],
+  ['删除线', Strikethrough, '~~'],
+  ['行内代码', Code, '`'],
+  ['链接', Link, '[', '](https://)'],
+] as const
+
+type Props = {
+  file: FileData
+  source: boolean
+  viewRef: React.RefObject<EditorView | null>
+  onEdit: (doc: Text) => void
+  onAnalyze: (stats: ReturnType<typeof analyze>) => void
+  onActive: (offset: number) => void
+  onImage: (blob: File) => void
+}
+
+export function Editor(props: Props) {
+  const parent = useRef<HTMLDivElement>(null)
+  const latest = useRef(props)
+  latest.current = props
+  const [tool, setTool] = useState<{ left: number; top: number } | null>(null)
+  const { file, source, viewRef } = props
+
+  useLayoutEffect(() => {
+    let timer = 0
+    let frame = 0
+    function refresh(view: EditorView) {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const { from, to, empty } = view.state.selection.main
+        const top = view.scrollDOM.getBoundingClientRect().top
+        const at = view.posAtCoords(
+          { x: view.contentDOM.getBoundingClientRect().left + 12, y: top + 70 },
+          false,
+        )
+        latest.current.onActive(at)
+        if (empty || latest.current.source || !view.hasFocus) {
+          setTool(null)
+          return
+        }
+        const a = view.coordsAtPos(from),
+          b = view.coordsAtPos(to)
+        if (!a || !b) {
+          setTool(null)
+          return
+        }
+        setTool({
+          left: Math.max(100, Math.min(innerWidth - 100, (a.left + b.right) / 2)),
+          top: a.top > top + 45 ? a.top - 42 : b.bottom + 5,
+        })
+      })
+    }
+    const state = EditorState.create({
+      doc: file.text,
+      extensions: [
+        history(),
+        EditorView.lineWrapping,
+        placeholder('开始写作…'),
+        EditorView.contentAttributes.of({ 'aria-label': 'Markdown 编辑区', spellcheck: 'false' }),
+        markdown({ base: markdownLanguage, codeLanguages: languages }),
+        syntaxHighlighting(codeHighlight),
+        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+        Prec.highest(
+          keymap.of([
+            { key: 'Mod-b', run: (v) => format(v, '**') },
+            { key: 'Mod-i', run: (v) => format(v, '*') },
+          ]),
+        ),
+        search({ top: true }),
+        EditorState.phrases.of({
+          Find: '查找',
+          Replace: '替换',
+          next: '下一个',
+          previous: '上一个',
+          all: '全选',
+          replace: '替换',
+          'replace all': '全部替换',
+          'match case': '区分大小写',
+          regexp: '正则',
+          'by word': '全词',
+          close: '关闭',
+          'Go to line': '跳转到行',
+        }),
+        mode.of(source ? sourceMode : live(file.id)),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            latest.current.onEdit(update.state.doc)
+            clearTimeout(timer)
+            timer = window.setTimeout(
+              () => latest.current.onAnalyze(analyze(update.state.doc.toString())),
+              350,
+            )
+          }
+          if (update.selectionSet || update.docChanged || update.focusChanged || update.viewportChanged)
+            refresh(update.view)
+        }),
+        EditorView.domEventHandlers({
+          scroll(_, view) {
+            refresh(view)
+          },
+          paste(e) {
+            const image = e.clipboardData?.files[0]
+            if (desktop && image?.type.startsWith('image/')) {
+              e.preventDefault()
+              latest.current.onImage(image)
+              return true
+            }
+            return false
+          },
+        }),
+      ],
+    })
+    const view = new EditorView({ state, parent: parent.current! })
+    viewRef.current = view
+    view.focus()
+    refresh(view)
+    return () => {
+      clearTimeout(timer)
+      cancelAnimationFrame(frame)
+      viewRef.current = null
+      view.destroy()
+    }
+  }, [])
+
+  const previous = useRef({ source, path: file.id })
+  useLayoutEffect(() => {
+    if (previous.current.source === source && previous.current.path === file.id) return
+    previous.current = { source, path: file.id }
+    const view = viewRef.current!
+    view.dispatch({
+      effects: [view.scrollSnapshot(), mode.reconfigure(source ? sourceMode : live(file.id))],
+    })
+    setTool(null)
+    view.focus()
+  }, [source, file.id, viewRef])
+
+  return (
+    <div className="editor-area" ref={parent}>
+      {tool && (
+        <div className="format-bar" style={tool} onMouseDown={(e) => e.preventDefault()}>
+          {actions.map(([title, Icon, left, right]) => (
+            <button
+              key={title}
+              title={title}
+              aria-label={title}
+              onClick={() => format(viewRef.current!, left, right)}
+            >
+              <Icon size={15} />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function jump(view: EditorView, heading: Heading) {
+  const anchor = Math.min(heading.from, view.state.doc.length)
+  view.dispatch({
+    selection: { anchor },
+    effects: EditorView.scrollIntoView(anchor, { y: 'start', yMargin: 25 }),
+  })
+  view.focus()
+}

@@ -1,0 +1,27 @@
+[package]
+name = "hellomd"
+version = "0.1.0"
+edition = "2021"
+description = "HelloMD desktop Markdown editor"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-persisted-scope = "2"
+tauri-plugin-fs = { version = "2", features = ["watch"] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+blake3 = "1"
+comrak = { version = "0.48", default-features = false }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true

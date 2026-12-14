@@ -1,0 +1,143 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { open, save } from '@tauri-apps/plugin-dialog'
+import { decodeText, encodeText, nameOf } from './document'
+
+export const desktop = isTauri()
+export const mac = navigator.platform.includes('Mac')
+export const mod = mac ? '⌘' : 'Ctrl+'
+export const guide = 'guide:'
+export const welcome = guide + '/技术方案/渲染引擎.md'
+export const markdownFile = /\.(md|markdown|mdown)$/i
+const filters = [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown'] }]
+const samples = import.meta.glob('./guide/**/*.md', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>
+const browserFiles = new Map<string, File>()
+
+export type Entry = { id: string; name: string; children?: Entry[] }
+export type FileData = {
+  id: string
+  text: string
+  format: ReturnType<typeof decodeText>['format']
+  revision?: string
+}
+export const isLocal = (id: string) => desktop && !id.startsWith(guide) && !id.startsWith('new:')
+
+export function makeDoc(id: string, text: string, revision?: string): FileData {
+  return { id, revision, ...decodeText(text) }
+}
+
+export function blank() {
+  return makeDoc('new:' + crypto.randomUUID() + '/未命名.md', '')
+}
+
+export async function loadFile(id: string) {
+  if (id.startsWith(guide)) return makeDoc(id, samples[id.replace(guide, './guide')])
+  if (!desktop) {
+    const file = browserFiles.get(id)
+    if (!file) throw Error('请重新选择该文件')
+    return makeDoc(
+      id,
+      new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(await file.arrayBuffer()),
+    )
+  }
+  const data = await invoke<{ text: string; revision: string }>('read_document', { path: id })
+  return makeDoc(id, data.text, data.revision)
+}
+
+export async function listFolder(path: string): Promise<Entry[]> {
+  if (path === guide || !desktop) {
+    const paths =
+      path === guide
+        ? Object.keys(samples).map((p) => p.replace('./guide', guide))
+        : [...browserFiles.keys()]
+    const entries: Entry[] = []
+    for (const id of paths) {
+      if (!id.startsWith(path + '/')) continue
+      const parts = id.slice(path.length + 1).split('/')
+      let level = entries
+      let prefix = path
+      for (const name of parts.slice(0, -1)) {
+        prefix += '/' + name
+        let dir = level.find((node) => node.id === prefix)
+        if (!dir) {
+          dir = { id: prefix, name, children: [] }
+          level.push(dir)
+        }
+        level = dir.children!
+      }
+      level.push({ id, name: nameOf(id) })
+    }
+    return entries
+  }
+  const items = await invoke<Array<{ id: string; name: string; directory: boolean }>>('list_folder', {
+    path,
+  })
+  return items.map(({ id, name, directory }) => ({ id, name, children: directory ? [] : undefined }))
+}
+
+export async function choose(directory = false): Promise<string | null> {
+  if (desktop)
+    return open({ directory, recursive: directory, filters: directory ? [] : filters, multiple: false })
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.md,.markdown,.mdown'
+    input.webkitdirectory = directory
+    input.oncancel = () => resolve(null)
+    input.onchange = () => {
+      let result = null
+      for (const file of input.files ?? []) {
+        if (!markdownFile.test(file.name)) continue
+        const id = 'browser:/' + (file.webkitRelativePath || file.name)
+        browserFiles.set(id, file)
+        result = directory ? id.split('/').slice(0, 2).join('/') : id
+      }
+      resolve(result)
+    }
+    input.click()
+  })
+}
+
+export function download(name: string, text: string, type = 'text/markdown') {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([text], { type }))
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+export async function writeFile(file: FileData, content: string, saveAs: boolean, folder: string) {
+  const text = encodeText(content, file.format)
+  if (!desktop) {
+    download(nameOf(file.id), text)
+    return makeDoc(file.id, text)
+  }
+  let path = file.id
+  if (saveAs || !isLocal(file.id)) {
+    const defaultPath = isLocal(file.id)
+      ? file.id
+      : folder !== guide
+        ? folder + '/' + nameOf(file.id)
+        : nameOf(file.id)
+    const chosen = await save({ filters, defaultPath })
+    if (!chosen) return null
+    path = markdownFile.test(chosen) ? chosen : chosen + '.md'
+  }
+  const revision = await invoke<string>('save_document', {
+    path,
+    text,
+    revision: path === file.id ? file.revision : null,
+  })
+  return makeDoc(path, text, revision)
+}
+
+export async function exportHTML(file: FileData, text: string) {
+  const path = await save({
+    defaultPath: nameOf(file.id).replace(markdownFile, '.html'),
+    filters: [{ name: 'HTML', extensions: ['html'] }],
+  })
+  if (path) await invoke('export_html', { path, text })
+}
