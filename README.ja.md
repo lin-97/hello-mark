@@ -130,6 +130,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 `dev` へのプッシュと `dev` 宛てのプルリクエストで[自動チェック](.github/workflows/desktop.yml)を実行します。プッシュ時と手動実行時は、チェックに合格すると 3 つの OS 向けにテスト版をビルドします。テスト版は [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) から 14 日間ダウンロードできます。
 
+リリース時に `dev` のマージメッセージに `[skip package]` を入れると、検査だけを行い、正式タグでパッケージを作成します。Intel Mac で Apple Silicon 向けにクロスコンパイルし、アーキテクチャと署名を検証します。
+
 </details>
 
 ## ライセンス

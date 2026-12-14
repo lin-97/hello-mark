@@ -130,6 +130,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked
 
 向 `dev` 推送代码或提交以 `dev` 为目标的 PR 会触发[自动检查](.github/workflows/desktop.yml)。推送和手动运行在检查通过后会继续生成三平台测试包，可从 [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) 下载，保留 14 天。
 
+发版合入 `dev` 时，提交信息加 `[skip package]` 可只做检查，由正式标签统一打包。macOS 在 Intel 运行器上交叉编译，并核验 Apple Silicon 架构及应用签名。
+
 </details>
 
 ## 许可证
