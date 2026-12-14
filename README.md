@@ -50,6 +50,12 @@ npm run desktop
 
 Windows 测试请分发 `bundle/nsis` 下的安装包。GNU 构建的应用还依赖同目录的 `WebView2Loader.dll`。缺少 Microsoft Edge WebView2 Runtime 的电脑需联网完成运行时安装。
 
+## 自动构建与测试包
+
+向 `dev` 推送代码或提交以 `dev` 为目标的 PR 时，[GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml) 会并行运行前端构建、单元测试、Chrome 回归、长文性能测试和 Rust 检查。
+
+推送到 `dev` 或在 Actions 页面点击 **Run workflow** 后，检查通过即在三个系统上分别打包。打开对应运行记录，在 **Artifacts** 下载 Windows x64（`.exe`）、macOS Apple Silicon（`.dmg`）或 Linux x64（`.deb`）测试包。产物保留 14 天，未配置发布证书或自动发布 Release。
+
 ## 验证
 
 ```sh
