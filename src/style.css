@@ -697,3 +697,15 @@ footer svg.lucide {
     padding-left: 74px;
   }
 }
+
+.file-name {
+  width: 100%;
+  padding: 9px 12px;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: inherit;
+}
+.menu [role='menuitem']:focus-visible {
+  background: var(--hover);
+}

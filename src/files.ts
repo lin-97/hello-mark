@@ -1,6 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { decodeText, encodeText, nameOf } from './document'
+import { imageReferences } from './editor/links'
 
 export const desktop = isTauri()
 export const mac = navigator.platform.includes('Mac')
@@ -189,20 +190,29 @@ export async function writeFile(
     if (!chosen) return null
     path = markdownFile.test(chosen) ? chosen : chosen + '.md'
   }
-  // Only move images pasted into this untitled note. Leave hand-written
-  // data URLs and existing files alone. The picker has granted the path.
-  if (pasted?.size && !isLocal(file.id)) {
+  const folderOf = (id: string) => id.slice(0, id.length - nameOf(id).length)
+  const migrate = isLocal(file.id) && folderOf(file.id) !== folderOf(path)
+  if (migrate || (pasted?.size && !isLocal(file.id))) {
     const paths = new Map<string, string>()
     const parts: string[] = []
     let offset = 0
-    for (const match of content.matchAll(/!\[[^\]\n]*\]\((data:image\/\w+;base64,[A-Za-z0-9+/=]+)\)/g)) {
-      const src = match[1]
-      const image = pasted.get(src)
-      if (!image) continue
-      const insert = paths.get(src) ?? (await imageSource(path, image))
-      paths.set(src, insert)
-      const to = match.index + match[0].length - 1
-      const from = to - src.length
+    for (const { from, to, src } of imageReferences(content)) {
+      let insert = paths.get(src)
+      if (!insert) {
+        let image = pasted?.get(src)
+        if (migrate && !/^(?:[a-z]+:|[/\\])/i.test(src)) {
+          const ext = /\.(png|jpe?g|gif|webp)$/i.exec(src)?.[1].toLowerCase()
+          if (!ext) continue
+          const bytes = await invoke<ArrayBuffer>('read_image', {
+            document: file.id,
+            source: decodeURIComponent(src),
+          })
+          image = new File([bytes], nameOf(src), { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) })
+        }
+        if (!image) continue
+        insert = await imageSource(path, image)
+        paths.set(src, insert)
+      }
       images.push({ from, to, insert })
       parts.push(content.slice(offset, from), insert)
       offset = to

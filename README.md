@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#下载与安装">下载 1.3.0</a> ·
+  <a href="#下载与安装">下载 1.4.0</a> ·
   <a href="#试写一篇笔记">上手试写</a> ·
   <a href="#快捷键">快捷键</a> ·
   <a href="#本地开发">本地开发</a> ·
@@ -28,20 +28,20 @@
 
 ## 下载与安装
 
-选择适合你电脑的 [HelloMark 1.3.0](https://github.com/lin-97/hello-mark/releases/tag/v1.3.0) 安装包。应用界面使用简体中文。
+选择适合你电脑的 [HelloMark 1.4.0](https://github.com/lin-97/hello-mark/releases/tag/v1.4.0) 安装包。应用界面使用简体中文。
 
 | 系统 | 下载 | 安装方法 |
 | --- | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_x64-setup.exe) | 运行安装程序 |
-| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
-| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_amd64.deb) | 用系统的软件包管理器安装 |
-| Linux x64 | [下载 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/HelloMark_1.3.0_amd64.AppImage) | 赋予文件执行权限后运行 |
+| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_x64-setup.exe) | 运行安装程序 |
+| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
+| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.deb) | 用系统的软件包管理器安装 |
+| Linux x64 | [下载 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/HelloMark_1.4.0_amd64.AppImage) | 赋予文件执行权限后运行 |
 
-可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.3.0/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
+可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.4.0/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
 
-**macOS**　如果 1.1.0 显示“已损坏”，请下载 1.3.0 的 DMG，替换「应用程序」里的 HelloMark。若系统仍提示无法验证开发者，请核对下载来源和 SHA-256，参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
+**macOS**　如果 1.1.0 显示“已损坏”，请下载 1.4.0 的 DMG，替换「应用程序」里的 HelloMark。若系统仍提示无法验证开发者，请核对下载来源和 SHA-256，参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
 
-**桌面更新**　1.0.0 用户请手动安装 1.3.0。使用 1.1.x 时，可从「更多 → 检查更新」升级。下载并通过签名校验后，保存文档再选择「安装并重启」。可在「设置」关闭启动时自动检查。[发布维护说明](docs/desktop-updates.md)
+**桌面更新**　1.0.0 用户请手动安装 1.4.0。使用 1.1.x 时，可从「更多 → 检查更新」升级。下载并通过签名校验后，保存文档再选择「安装并重启」。可在「设置」关闭启动时自动检查。[发布维护说明](docs/desktop-updates.md)
 
 ## 试写一篇笔记
 
@@ -60,6 +60,10 @@ HelloMark 默认打开空白文档，有未保存的草稿时自动恢复。点�
 - 同一窗口内重新打开最近 5 篇已保存的文档时，若文件内容未变，可恢复光标、滚动位置和撤销历史。
 - 编辑停顿后，当前文档的恢复草稿保存在本机。保存时保留 UTF-8 BOM 和原有换行格式，检测到磁盘文件已被修改时会提示处理。
 - 可直接粘贴 PNG、JPEG、GIF 或 WebP 图片。网页版将图片嵌入 Markdown。桌面端已保存文档的新图片会写入同目录的 `assets`，移动文档或导出的 HTML 时请保留相对路径。从 1.3.0 起，新文档首次保存时默认将本次粘贴的图片存入 `assets`，可在设置中关闭。
+
+**写作与文件管理**　按住 `⌘` 或 `Ctrl` 单击链接，可打开网页、工作区内的相对 Markdown 文件和标题锚点。单独一段输入 `[TOC]` 可生成可点击的目录。即时排版支持粘贴网页列表和表格，源码模式粘贴纯文本。右键单击正文可选标题、引用、列表、代码块和插表。按 `⌘/Ctrl + 1–6` 设置标题，`0` 恢复正文。
+
+在桌面版打开文件夹后，右键单击文件树中的条目即可新建、重命名、移动或移到系统废纸篓。图片可以直接拖入。跨目录交付含图文档时请用「另存为」，它会复制相对路径引用的 PNG、JPEG、GIF、WebP 图片并更新链接。文件树的「移动」只移动所选项目。
 
 ## 快捷键
 
