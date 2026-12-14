@@ -16,6 +16,12 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.with-outline .editor-area .cm-scroller {
+  scrollbar-width: none;
+}
+.with-outline .editor-area .cm-scroller::-webkit-scrollbar:vertical {
+  width: 0;
+}
 .editor-area .cm-content {
   max-width: calc(var(--measure) + 2 * var(--pad));
   min-width: 0;

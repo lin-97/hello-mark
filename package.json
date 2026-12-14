@@ -1,6 +1,6 @@
 {
   "name": "hellomark",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -40,6 +40,8 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "lucide-react": "^1.91.0",
+    "markdown-it": "^15.0.3",
+    "markdown-it-footnote": "^4.0.0",
     "react": "^19.3.1",
     "react-arborist": "^5.3.0",
     "react-dom": "^19.3.1",
@@ -49,6 +51,8 @@
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@tauri-apps/cli": "^2.13.1",
+    "@types/markdown-it": "^14.2.0",
+    "@types/markdown-it-footnote": "^3.0.4",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

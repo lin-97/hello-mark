@@ -16,7 +16,7 @@ async function openDesktop(page: Page, result: 'available' | 'latest' | 'offline
           if (cmd === 'plugin:updater|check') {
             if (mode === 'latest') return null
             if (mode === 'offline') throw Error('offline')
-            return { rid: 21, version: '1.5.0', body: '优化长文输入和表格编辑。' }
+            return { rid: 21, version: '1.6.0', body: '优化长文输入和表格编辑。' }
           }
           if (cmd === 'plugin:updater|download') {
             args.onEvent.onmessage({ event: 'Started', data: { contentLength: 1024 } })
@@ -45,14 +45,14 @@ test('sidebar shows the blue update button between settings and theme only for a
   const update = footer.getByRole('button', { name: '在线更新' })
   const theme = footer.getByRole('button', { name: '切换主题' })
   await expect(footer.getByRole('button')).toHaveText(['设置', '', ''])
-  await expect(footer.getByRole('button').nth(1)).toHaveAccessibleName('在线更新 · v1.5.0')
+  await expect(footer.getByRole('button').nth(1)).toHaveAccessibleName('在线更新 · v1.6.0')
   await expect(footer.locator('kbd')).toHaveCount(0)
   await expect(update).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(update).toHaveCSS('color', 'rgb(37, 99, 235)')
   await expect(page.locator('header').getByLabel('切换主题')).toHaveCount(0)
   await footer.screenshot({ path: 'test-results/footer-available.png' })
   await update.hover()
-  await expect(page.getByRole('tooltip')).toHaveText('在线更新 · v1.5.0')
+  await expect(page.getByRole('tooltip')).toHaveText('在线更新 · v1.6.0')
   await theme.click()
   await page.getByRole('menuitem', { name: '深色' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -79,7 +79,7 @@ test('desktop downloads in the background but only restarts on confirmation with
   const update = page.getByRole('button', { name: '在线更新' })
   await update.click()
   await expect(page.getByRole('dialog', { name: '在线更新' })).toBeVisible()
-  await expect(page.getByText('新版本 1.5.0')).toBeVisible()
+  await expect(page.getByText('新版本 1.6.0')).toBeVisible()
   await page.screenshot({ path: 'test-results/desktop-updates.png' })
   await page.getByText('下载更新').click()
   await expect(page.getByRole('progressbar')).toHaveJSProperty('value', 50)
