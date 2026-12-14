@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#下载与安装">下载 1.1.1</a> ·
+  <a href="#下载与安装">下载 1.2.0</a> ·
   <a href="#试写一篇笔记">上手试写</a> ·
   <a href="#快捷键">快捷键</a> ·
   <a href="#本地开发">本地开发</a> ·
@@ -28,36 +28,38 @@
 
 ## 下载与安装
 
-选择适合你电脑的 [HelloMark 1.1.1](https://github.com/lin-97/hello-mark/releases/tag/v1.1.1) 安装包。应用界面和内置示例使用简体中文。
+选择适合你电脑的 [HelloMark 1.2.0](https://github.com/lin-97/hello-mark/releases/tag/v1.2.0) 安装包。应用界面使用简体中文。
 
 | 系统 | 下载 | 安装方法 |
 | --- | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_x64-setup.exe) | 运行安装程序 |
-| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
-| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_amd64.deb) | 用系统的软件包管理器安装 |
-| Linux x64 | [下载 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/HelloMark_1.1.1_amd64.AppImage) | 赋予文件执行权限后运行 |
+| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_x64-setup.exe) | 运行安装程序 |
+| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
+| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_amd64.deb) | 用系统的软件包管理器安装 |
+| Linux x64 | [下载 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/HelloMark_1.2.0_amd64.AppImage) | 赋予文件执行权限后运行 |
 
-可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.1.1/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
+可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.2.0/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
 
-**macOS**　如果 1.1.0 显示“已损坏”，请下载 1.1.1 的 DMG，替换「应用程序」里的 HelloMark。新版已修复应用签名。若系统仍提示无法验证开发者，请核对下载来源和 SHA-256，参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
+**macOS**　如果 1.1.0 显示“已损坏”，请下载 1.2.0 的 DMG，替换「应用程序」里的 HelloMark。若系统仍提示无法验证开发者，请核对下载来源和 SHA-256，参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
 
-**桌面更新**　1.0.0 用户需手动安装 1.1.1。之后可在「设置」中检查 GitHub 上的稳定版，下载并验证签名后，保存文档再选择「安装并重启」。可关闭启动时自动检查。[发布维护说明](docs/desktop-updates.md)
+**桌面更新**　1.0.0 用户请手动安装 1.2.0。使用 1.1.x 时，可从「更多 → 检查更新」升级。下载并通过签名校验后，保存文档再选择「安装并重启」。可在「设置」关闭启动时自动检查。[发布维护说明](docs/desktop-updates.md)
 
 ## 试写一篇笔记
 
-在左侧「写作示例」里打开 [周末骑行日志.md](src/guide/写作示例/周末骑行日志.md)，就能试用截图里的功能。首次保存时选择本地路径，内置示例会保留原样。
+HelloMark 默认打开空白文档，有未保存的草稿时自动恢复。点击侧栏底部的主题按钮或进入「设置」，可选择浅色、深色或跟随系统，重启后保留选择。
 
-1. **改一段路程。** 单击表格里的 `9 km` 直接修改，按 `Tab` 移到下一格。在最后一格按 `Tab` 可追加一行，右键可插入或删除行列、设置对齐方式。
-2. **查看 Markdown 源码。** 勾选一项出发前的任务，再点击右下角的源码按钮，查看对应的 `- [x]`。两种模式共用同一份文档和撤销历史。
+检测到新版本时，「设置」右侧会出现蓝色向上箭头。悬停可查看版本号，点击即可打开「在线更新」。也可从「更多」手动检查更新。
+
+1. **编辑表格。** 单击单元格即可修改，按 `Tab` 移到下一格。在最后一格按 `Tab` 可追加一行，右键可插入或删除行列、设置对齐方式。
+2. **查看 Markdown 源码。** 勾选一项任务，再点击右下角的源码按钮，查看对应的 `- [x]`。两种模式共用同一份文档和撤销历史。
 3. **编辑代码。** 单击代码块进入编辑，移出后恢复行号。代码围栏上标明 `ts`、`rust`、`python` 等语言即可使用对应的语法高亮。
-4. **找回一段文字。** 打开[工作区全文搜索](docs/workspace-search.png)，输入「码头」，按回车跳到匹配行。搜索范围是当前文件夹中已保存的 Markdown 文件，最多显示 100 条匹配行。
+4. **找回一段文字。** 打开文件夹后，在[工作区全文搜索](docs/workspace-search.png)中输入关键词，按回车跳到匹配行。搜索范围是当前文件夹中已保存的 Markdown 文件，最多显示 100 条匹配行。
 
 ### 长文与本地文件
 
 - 右侧大纲支持[按章节折叠](docs/folded-outline.png)。定位标题时也能找到折叠的子标题。[窄窗口](docs/compact.png)使用浮动大纲，正文宽度保持不变。
 - 同一窗口内重新打开最近 5 篇已保存的文档时，若文件内容未变，可恢复光标、滚动位置和撤销历史。
 - 编辑停顿后，当前文档的恢复草稿保存在本机。保存时保留 UTF-8 BOM 和原有换行格式，检测到磁盘文件已被修改时会提示处理。
-- 先保存文档，再粘贴 PNG、JPEG、GIF 或 WebP 图片。图片放在文档旁的 `assets` 目录。通过右上角「更多」导出 HTML 后，请将图片目录一起移动，保留相对路径。
+- 可直接粘贴 PNG、JPEG、GIF 或 WebP 图片。新文档和浏览器版将图片嵌入 Markdown。桌面端已保存的文档将新粘贴的图片放在同目录的 `assets` 文件夹，移动文档或导出的 HTML 时请保留相对路径。
 
 ## 快捷键
 
@@ -73,6 +75,7 @@
 | 切换即时排版与源码 | ⌘ / | Ctrl + / |
 | 加粗 / 斜体 | ⌘ B / ⌘ I | Ctrl + B / Ctrl + I |
 | 显示或隐藏侧栏 | ⌘ ⇧ L | Ctrl + Shift + L |
+| 循环切换主题 | ⌘ ⇧ T | Ctrl + Shift + T |
 | 退出专注模式 | Esc | Esc |
 
 ## 本地开发
@@ -88,7 +91,7 @@ npm ci
 npm run desktop
 ```
 
-只调试界面时可运行 `npm run dev`。浏览器预览会将文件下载到本地。原位保存、文件监听、粘贴图片和导出 HTML 需要桌面版。
+只调试界面时可运行 `npm run dev`。浏览器预览会将文件下载到本地。原位保存、文件监听和导出 HTML 需要桌面版。
 
 <details>
 <summary>构建安装包</summary>

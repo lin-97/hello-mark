@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
 import { readFile } from 'node:fs/promises'
 
 async function openFileChooser(page: Page) {
@@ -12,11 +13,20 @@ test.beforeEach(async ({ page }) => {
     throw error
   })
   await page.goto('/')
-  await expect(page.locator('.md-h1')).toHaveText('渲染引擎', { timeout: 10000 })
-  await expect(page.locator('.outline button')).toHaveCount(3)
+  await expect(page.locator('.cm-placeholder')).toHaveText('开始写作…', { timeout: 10000 })
 })
 
+async function openWorkspace(page: Page) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '打开文件夹', exact: true }).click()
+  await (await chooser).setFiles(resolve('tests/fixtures/workspace'))
+  await page.locator('.file-row').filter({ hasText: '渲染引擎.md' }).click()
+  await expect(page.locator('.md-h1')).toHaveText('渲染引擎', { timeout: 10000 })
+  await expect(page.locator('.outline button')).toHaveCount(3)
+}
+
 test('renders the reference document and controls at desktop and compact widths', async ({ page }) => {
+  await openWorkspace(page)
   await expect(page).toHaveTitle('渲染引擎.md — HelloMark')
   await expect(page.getByRole('button', { name: '文件菜单' })).toHaveText('HelloMark')
   await expect(page.locator('.file-row.selected')).toContainText('渲染引擎.md')
@@ -35,6 +45,7 @@ test('renders the reference document and controls at desktop and compact widths'
 })
 
 test('edit task, toggle source, undo, edit table, tab to next cell, save Markdown', async ({ page }) => {
+  await openWorkspace(page)
   await page.locator('.task-box').last().check()
   await page.getByRole('button', { name: '切换源码模式' }).click()
   await expect(page.locator('.cm-content')).toContainText('- [x] 测试长文滚动')
@@ -65,19 +76,25 @@ test('create a note, restore local draft, confirm before switching and navigate 
   await page.waitForTimeout(850)
   await page.reload()
   await expect(page.locator('.cm-content')).toContainText('混合 input 和中文 😀')
-  await page.locator('.file-row').filter({ hasText: '系统架构.md' }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '打开文件夹', exact: true }).click()
   await page.getByRole('button', { name: '放弃更改' }).click()
+  await (await chooser).setFiles(resolve('tests/fixtures/workspace'))
+  await page.locator('.file-row').filter({ hasText: '渲染引擎.md' }).click()
+  await expect(page.locator('.md-h1')).toHaveText('渲染引擎')
+  await page.locator('.file-row').filter({ hasText: '系统架构.md' }).click()
   await expect(page.locator('.md-h1')).toHaveText('系统架构')
   await page.getByRole('button', { name: '后退' }).click()
   await expect(page.locator('.md-h1')).toHaveText('渲染引擎')
 })
 
 test('quick open, outline, search and settings', async ({ page }) => {
+  await openWorkspace(page)
   await page.getByRole('button', { name: /快速打开/ }).click()
-  await page.getByPlaceholder('搜索文件名或路径').fill('产品概述')
+  await page.getByPlaceholder('搜索文件名或路径').fill('系统架构')
   await page.keyboard.press('Enter')
-  await expect(page.locator('.md-h1')).toHaveText('欢迎使用 HelloMark')
-  await page.getByRole('button', { name: '管理文件' }).click()
+  await expect(page.locator('.md-h1')).toHaveText('系统架构')
+  await page.getByRole('button', { name: '文件服务' }).click()
   await page.getByRole('button', { name: '查找和替换' }).click()
   await expect(page.locator('.cm-search')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -125,6 +142,7 @@ for (const count of [19000, 180000])
   })
 
 test('Rust uses the same syntax colors in preview, inline editing and source', async ({ page }) => {
+  await openWorkspace(page)
   const verify = async (selector: string) => {
     const keyword = page.locator(selector + ' .syntax-keyword').first()
     await expect(keyword).toHaveText('fn')
@@ -182,6 +200,7 @@ test('language-aware code blocks distinguish JS strings and numbers and preserve
 })
 
 test('compact outline opens, filters and jumps without resizing the editor', async ({ page }) => {
+  await openWorkspace(page)
   await page.setViewportSize({ width: 1024, height: 700 })
   await expect(page.locator('.outline')).toBeHidden()
   const editor = page.locator('.editor-area')
@@ -203,6 +222,7 @@ test('compact outline opens, filters and jumps without resizing the editor', asy
 })
 
 test('workspace text search opens the matching line', async ({ page }) => {
+  await openWorkspace(page)
   await page.keyboard.press('ControlOrMeta+Shift+f')
   const field = page.getByPlaceholder('搜索 Markdown 正文')
   await field.fill('临时文件')
@@ -220,6 +240,7 @@ test('workspace text search opens the matching line', async ({ page }) => {
 test('table controls float, resize, align, add and delete without shifting on focus', async ({
   page,
 }) => {
+  await openWorkspace(page)
   await page.locator('.code-widget .syntax-keyword').first().waitFor()
   const below = page.locator('.md-h2').last()
   const y = async () => (await below.boundingBox())!.y
@@ -253,6 +274,7 @@ test('table controls float, resize, align, add and delete without shifting on fo
 test('editing above mapped widgets keeps their targets, Markdown and worker outline in sync', async ({
   page,
 }) => {
+  await openWorkspace(page)
   const heading = page.locator('.md-h2').first()
   await heading.click()
   await page.keyboard.press('End')
@@ -272,6 +294,7 @@ test('editing above mapped widgets keeps their targets, Markdown and worker outl
 test('restores cursor, scroll and undo for saved files and discards unsaved changes', async ({
   page,
 }) => {
+  await openWorkspace(page)
   const dialog = await openFileChooser(page)
   await dialog.setFiles({
     name: '会话.md',
@@ -357,7 +380,10 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
         metadata: { currentWindow: { label: 'main' } },
         transformCallback: () => 1,
         unregisterCallback: () => {},
-        invoke: async (cmd: string, args: { revision?: string }) => {
+        invoke: async (
+          cmd: string,
+          args: { revision?: string; document?: string; extension?: string },
+        ) => {
           if (cmd === 'take_open_file') return '/workspace/图片.md'
           if (cmd === 'read_document') {
             calls.push(cmd + ':' + (args.revision ?? 'initial'))
@@ -366,6 +392,10 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
               text: '# 图片测试\n\n' + '文字\n\n'.repeat(80) + '![图](assets/a.png)\n\n结尾',
               revision: 'r1',
             }
+          }
+          if (cmd === 'save_image') {
+            calls.push([cmd, args.document, args.extension].join(':'))
+            return 'assets/pasted.png'
           }
           if (cmd === 'read_image') {
             calls.push(cmd)
@@ -394,6 +424,10 @@ test('desktop IPC mock defers offscreen images, restores dimensions and checks r
   await page.getByRole('button', { name: '切换即时排版' }).click()
   await expect(image).toHaveAttribute('width', '240')
   await expect(image).toHaveAttribute('height', '100')
+  await pasteImage(page)
+  await expect.poll(calls).toContain('save_image:/workspace/图片.md:png')
+  await page.getByRole('button', { name: '切换源码模式' }).click()
+  await expect(page.locator('.cm-content')).toContainText('![截图.png](assets/pasted.png)')
 })
 
 test('collapsing a section hides only descendants, preserves navigation and survives edits', async ({
@@ -459,4 +493,109 @@ test('async outline follows code fences, undo and distinct top-level headings', 
   await expect(titles).toHaveText(['代码注释'])
   await page.keyboard.press('ControlOrMeta+z')
   await expect(titles).toHaveText(['第一章', '第二章'])
+})
+
+async function pasteImage(page: Page, path = 'public/mark.png') {
+  const png = (await readFile(path)).toString('base64')
+  await page.getByLabel('Markdown 编辑区').evaluate((editor, data) => {
+    const transfer = new DataTransfer()
+    transfer.setData('text/plain', '图像说明')
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    transfer.items.add(new File([bytes], '截[图].png', { type: 'image/png' }))
+    editor.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: transfer,
+      }),
+    )
+  }, png)
+  return png
+}
+
+test('starts empty and removes legacy sample links without resetting preferences', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem('prefs', JSON.stringify({ size: 19, width: 800, leading: 1.8 }))
+    localStorage.setItem('recent', JSON.stringify(['guide:/技术方案/渲染引擎.md', '/notes/工作.md']))
+    localStorage.setItem('stars', JSON.stringify(['guide:/技术方案/渲染引擎.md']))
+  })
+  await page.reload()
+  await expect(page).toHaveTitle('未命名.md — HelloMark')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page.locator('.cm-placeholder')).toHaveCSS('font-size', '19px')
+  await expect(page.locator('.file-row, .outline, [aria-label="未保存"]')).toHaveCount(0)
+  await expect(page.locator('footer span')).toHaveText('0 字')
+  await page.screenshot({ path: 'test-results/start.png' })
+  await page.getByRole('button', { name: '文件菜单' }).click()
+  await expect(page.getByRole('menuitem', { name: '示例文档' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '最近打开' }).click()
+  await expect(page.locator('.result')).toHaveCount(1)
+  await expect(page.locator('.result')).toContainText('工作.md')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '收藏' }).click()
+  await expect(page.locator('.result')).toHaveCount(0)
+})
+
+test('pastes a screenshot into a new note, undoes, saves and reopens it intact', async ({ page }) => {
+  const editor = page.getByLabel('Markdown 编辑区')
+  const image = page.locator('img.md-picture')
+  await page.keyboard.insertText('正文')
+  const png = await pasteImage(page, 'docs/editor.png')
+  await expect(image).toBeVisible()
+  await expect.poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+  await expect(page.locator('footer span')).toHaveText('2 字')
+  await editor.press('Backspace')
+  await expect(editor).toHaveText('正文')
+  await editor.press('ControlOrMeta+z')
+  await expect(image).toBeVisible()
+  const download = page.waitForEvent('download')
+  await editor.press('ControlOrMeta+s')
+  const buffer = await readFile(await (await download).path())
+  expect(buffer.toString()).toBe('正文![截图.png](data:image/png;base64,' + png + ')')
+  const picker = await openFileChooser(page)
+  await picker.setFiles({ name: '粘贴.md', mimeType: 'text/markdown', buffer })
+  await expect(page).toHaveTitle('粘贴.md — HelloMark')
+  await expect(image).toBeVisible()
+  await editor.press('ControlOrMeta+/')
+  await expect(page.locator('.source-mode')).toContainText('data:image/png;base64,')
+  await editor.press('ControlOrMeta+/')
+  await expect(image).toBeVisible()
+})
+
+test('theme follows the system, supports overrides and restores the selected mode', async ({ page }) => {
+  const canvas = page.locator('.canvas')
+  const toggle = page.getByRole('button', { name: '切换主题' })
+  await openWorkspace(page)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(canvas).toHaveCSS('background-color', 'rgb(32, 32, 32)')
+  await expect(page.locator('.syntax-keyword').first()).toHaveCSS('color', 'rgb(210, 168, 255)')
+  await expect(page.locator('.syntax-function').first()).toHaveCSS('color', 'rgb(146, 196, 255)')
+  await expect(page.locator('.file-row.selected')).toHaveCSS('background-color', 'rgb(65, 65, 65)')
+  await page.screenshot({ path: 'test-results/dark.png' })
+  await toggle.click()
+  await page.getByRole('menuitem', { name: '浅色' }).click()
+  await expect(canvas).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.getByRole('button', { name: /设置/ }).click()
+  await expect(page.getByRole('button', { name: '浅色' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '深色' }).click()
+  await expect(canvas).toHaveCSS('background-color', 'rgb(32, 32, 32)')
+  await page.screenshot({ path: 'test-results/settings-dark.png' })
+  await page.getByRole('button', { name: '完成' }).click()
+  await page.reload()
+  await expect(canvas).toHaveCSS('background-color', 'rgb(32, 32, 32)')
+  await toggle.click()
+  await expect(page.getByRole('menuitem', { name: '深色' }).locator('svg')).toBeVisible()
+  await page.getByRole('menuitem', { name: '跟随系统' }).click()
+  await expect(canvas).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(canvas).toHaveCSS('background-color', 'rgb(32, 32, 32)')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+Shift+t')
+  await expect(canvas).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+Shift+t')
+  await expect(canvas).toHaveCSS('background-color', 'rgb(32, 32, 32)')
+  await page.getByLabel('Markdown 编辑区').press('ControlOrMeta+Shift+t')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(canvas).toHaveCSS('background-color', 'rgb(255, 255, 255)')
 })

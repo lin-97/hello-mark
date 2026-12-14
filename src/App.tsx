@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Text, ChangeDesc } from '@codemirror/state'
+import { isolateHistory } from '@codemirror/commands'
 import { EditorView, type ViewUpdate } from '@codemirror/view'
 import { openSearchPanel } from '@codemirror/search'
 import * as Tooltip from '@radix-ui/react-tooltip'
@@ -8,11 +9,15 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
+  CircleArrowUp,
   Clock3,
   CodeXml,
   Ellipsis,
+  FolderOpen,
   Maximize,
   Minimize,
+  Monitor,
+  Moon,
   PanelLeft,
   PanelRight,
   Plus,
@@ -20,6 +25,7 @@ import {
   SearchCode,
   Settings,
   Star,
+  Sun,
   Zap,
 } from 'lucide-react'
 import { invoke } from '@tauri-apps/api/core'
@@ -33,13 +39,12 @@ import { Editor, jump, jumpToMatch, captureSession, type SearchTarget } from './
 import {
   choose,
   blank,
-  guide,
   desktop,
   loadFile,
   listFolder,
   mac,
   mod,
-  welcome,
+  imageSource,
   writeFile,
   type Entry,
   type FileData,
@@ -52,10 +57,18 @@ import { Files, Finder, flatten, type FinderMode } from './ui/Files'
 import { findSection, Outline, WorkspaceSearch } from './ui/Navigation'
 import { getDraft, setDraft } from './draft'
 
-const loadList = (key: string): string[] => JSON.parse(localStorage.getItem(key) ?? '[]')
-const defaultPrefs = { size: 17, width: 760, leading: 1.75 }
-const initial = await loadFile(welcome)
-const exampleFiles = await listFolder(guide)
+function loadList(key: string): string[] {
+  const ids: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+  return ids.filter((id) => !id.startsWith('guide:'))
+}
+const themes = [
+  { id: 'light', name: '浅色', icon: Sun },
+  { id: 'dark', name: '深色', icon: Moon },
+  { id: 'system', name: '跟随系统', icon: Monitor },
+] as const
+type Theme = (typeof themes)[number]['id']
+const defaultPrefs = { size: 17, width: 760, leading: 1.75, theme: 'system' as Theme }
+const initial = blank()
 type Prompt = { title: string; message: string; actions: Action[] }
 
 export default function App() {
@@ -65,8 +78,8 @@ export default function App() {
   const [dirty, setDirty] = useState(false)
   const updates = useUpdates(dirty)
   const [source, setSource] = useState(false)
-  const [folder, setFolder] = useState(guide)
-  const [entries, setEntries] = useState(exampleFiles)
+  const [folder, setFolder] = useState('')
+  const [entries, setEntries] = useState<Entry[]>([])
   const [stats, setStats] = useState<{ headings: Heading[]; chars: number } | null>(null)
   const offset = useRef(0)
   const [section, setSection] = useState(0)
@@ -85,21 +98,40 @@ export default function App() {
   const [searching, setSearching] = useState(false)
   const [focus, setFocus] = useState(false)
   const [finder, setFinder] = useState<FinderMode | null>(null)
-  const [settings, setSettings] = useState(false)
-  const [prefs, setPrefs] = useState<typeof defaultPrefs>(
-    () => JSON.parse(localStorage.getItem('prefs') ?? 'null') ?? defaultPrefs,
-  )
+  const [dialog, setDialog] = useState<'settings' | 'updates' | null>(null)
+  const [prefs, setPrefs] = useState<typeof defaultPrefs>(() => ({
+    ...defaultPrefs,
+    ...JSON.parse(localStorage.getItem('prefs') ?? '{}'),
+  }))
+  const themeIndex = themes.findIndex((theme) => theme.id === prefs.theme)
+  const ThemeIcon = themes[themeIndex].icon
   const [recent, setRecent] = useState(() => loadList('recent'))
   const [stars, setStars] = useState(() => loadList('stars'))
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   const [notice, setNotice] = useState('')
-  const [history, setHistory] = useState({ ids: [welcome], index: 0 })
+  const [history, setHistory] = useState({ ids: [initial.id], index: 0 })
   const timer = useRef(0)
   const draftTimer = useRef(0)
   const saved = useRef<Text | null>(null)
   const recovered = useRef(false)
   const active = useRef(file)
   active.current = file
+
+  useLayoutEffect(() => {
+    if (desktop)
+      getCurrentWindow()
+        .setTheme(prefs.theme === 'system' ? null : prefs.theme)
+        .catch(report)
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        prefs.theme === 'system' ? (system.matches ? 'dark' : 'light') : prefs.theme
+    }
+    apply()
+    if (prefs.theme !== 'system') return
+    system.addEventListener('change', apply)
+    return () => system.removeEventListener('change', apply)
+  }, [prefs.theme])
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width <= 900))
@@ -219,7 +251,7 @@ export default function App() {
       const changed = !view.current!.state.doc.eq(doc)
       setDirty(changed)
       if (!changed) discard()
-      if (folder !== guide && result.id !== file.id) refreshFolder()
+      if (folder && result.id !== file.id) refreshFolder()
       notify(desktop ? '已保存' : '已下载 Markdown 文件')
       return !changed
     } catch (e) {
@@ -290,7 +322,7 @@ export default function App() {
     setEntries(items)
     setFolder(path)
     setSidebar(true)
-    const first = path === guide ? welcome : items.find((i) => !i.children)?.id
+    const first = items.find((i) => !i.children)?.id
     const doc = first ? await loadFile(first) : blank()
     load(doc)
   }
@@ -312,22 +344,20 @@ export default function App() {
     confirmLeave(() => load(blank()))
   }
   function checkUpdates() {
-    setSettings(true)
+    setDialog('updates')
     void updates?.checkNow()
   }
   async function insertImage(blob: File) {
-    if (!isLocal(file.id) && !(await save(true))) return
-    const id = active.current.id
-    if (!isLocal(id)) return
-    const extension = blob.type.split('/')[1].replace('jpeg', 'jpg')
-    const path = await invoke<string>('save_image', {
-      document: id,
-      bytes: Array.from(new Uint8Array(await blob.arrayBuffer())),
-      extension,
-    })
     const editor = view.current!
-    if (active.current.id === id)
-      editor.dispatch(editor.state.replaceSelection('![' + (blob.name || '图片') + '](' + path + ')'))
+    const path = await imageSource(file.id, blob)
+    if (view.current !== editor) return
+    const alt = blob.name.replace(/[\[\]\\\r\n]/g, '') || '图片'
+    editor.dispatch({
+      ...editor.state.replaceSelection('![' + alt + '](' + path + ')'),
+      userEvent: 'input.paste',
+      annotations: isolateHistory.of('full'),
+      scrollIntoView: true,
+    })
   }
 
   useEffect(() => {
@@ -360,7 +390,7 @@ export default function App() {
     },
     open: openId,
     menu: (id) => {
-      if (prompt || settings || finder || searching) return
+      if (prompt || dialog || finder || searching) return
       if (id === 'update') checkUpdates()
       if (id === 'new') newFile()
       if (id === 'open' || id === 'folder') choosePath(id === 'folder')
@@ -386,6 +416,7 @@ export default function App() {
       const draft = await getDraft()
       const id = desktop ? await invoke<string | null>('take_open_file') : null
       if (draft) {
+        if (draft.id.startsWith('guide:')) draft.id = initial.id
         load(draft, undefined, true)
         notify('已恢复未保存的草稿')
         if (id) remember(id)
@@ -422,7 +453,7 @@ export default function App() {
 
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.isComposing || finder || settings || prompt || searching) return
+      if (e.isComposing || finder || dialog || prompt || searching) return
       if (e.key === 'Escape' && floating) {
         setFloating(false)
         view.current?.focus()
@@ -448,11 +479,15 @@ export default function App() {
           else setFinder('快速打开')
           break
         case 'f':
-          if (e.shiftKey) setSearching(true)
+          if (e.shiftKey && folder) setSearching(true)
           else find()
           break
         case ',':
-          setSettings(true)
+          setDialog('settings')
+          break
+        case 't':
+          if (!e.shiftKey) return
+          setPrefs({ ...prefs, theme: themes[(themeIndex + 1) % themes.length].id })
           break
         case '/':
           setSource(!source)
@@ -513,8 +548,10 @@ export default function App() {
       name: stars.includes(file.id) ? '取消收藏' : '添加收藏',
       run: () => (file.id.startsWith('new:') ? notify('请先保存文档') : toggleStar(file.id)),
     },
-    ...(updates ? [{ name: updates.available ? '查看更新…' : '检查更新…', run: checkUpdates }] : []),
-    { name: '设置', shortcut: mod + ',', run: () => setSettings(true) },
+    ...(updates
+      ? [{ name: updates.availableVersion ? '查看更新…' : '检查更新…', run: checkUpdates }]
+      : []),
+    { name: '设置', run: () => setDialog('settings') },
   ]
   const titles = useMemo(() => {
     const headings = stats?.headings ?? []
@@ -537,6 +574,23 @@ export default function App() {
       : finder === '收藏'
         ? stars
         : [...new Set([...flatten(entries), ...recent])]
+  const themeMenu = (
+    <Menu
+      label="切换主题"
+      compact
+      title={'切换主题 · ' + themes[themeIndex].name + (desktop ? '  ' + mod + '⇧T' : '')}
+      items={themes.map(({ id, name }) => ({
+        name,
+        checked: prefs.theme === id,
+        run: () => {
+          setPrefs({ ...prefs, theme: id })
+          view.current?.focus()
+        },
+      }))}
+    >
+      <ThemeIcon />
+    </Menu>
+  )
   return (
     <Tooltip.Provider delayDuration={500}>
       <div
@@ -555,18 +609,7 @@ export default function App() {
               <aside className="sidebar">
                 {desktop && mac && <div className="traffic" data-tauri-drag-region />}
                 <div className="sidebar-head" data-tauri-drag-region>
-                  <Menu
-                    label="文件菜单"
-                    wide
-                    items={[
-                      ...files,
-                      null,
-                      {
-                        name: '示例文档',
-                        run: () => confirmLeave(() => changeFolder(guide).catch(report)),
-                      },
-                    ]}
-                  >
+                  <Menu label="文件菜单" wide items={files}>
                     <img src="/mark.png" alt="" />
                     HelloMark
                     <ChevronDown className="brand-chevron" />
@@ -577,10 +620,12 @@ export default function App() {
                     <Zap />
                     快速打开<kbd>{mod}K</kbd>
                   </button>
-                  <button onClick={() => setSearching(true)}>
-                    <SearchCode />
-                    全文搜索<kbd>{mod}⇧F</kbd>
-                  </button>
+                  {folder && (
+                    <button onClick={() => setSearching(true)}>
+                      <SearchCode />
+                      全文搜索<kbd>{mod}⇧F</kbd>
+                    </button>
+                  )}
                   <button onClick={() => setFinder('最近打开')}>
                     <Clock3 />
                     最近打开
@@ -591,23 +636,43 @@ export default function App() {
                   </button>
                 </nav>
                 <div className="file-heading">
-                  <span className="ellipsis" title={folder === guide ? '示例文档' : folder}>
-                    {folder === guide ? '文件' : nameOf(folder)}
+                  <span className="ellipsis" title={folder}>
+                    {folder ? nameOf(folder) : '文件'}
                   </span>
                   <IconButton title="新建文档" icon={Plus} onClick={newFile} />
                 </div>
-                <Files
-                  folder={folder}
-                  entries={entries}
-                  current={file.id}
-                  setEntries={setEntries}
-                  open={openId}
-                  report={report}
-                />
-                <button className="settings" onClick={() => setSettings(true)}>
-                  <Settings />
-                  设置<kbd>{updates?.available ? '有新版本' : mod + ','}</kbd>
-                </button>
+                {!folder && file.id.startsWith('new:') ? (
+                  <div className="files">
+                    <button className="open-files" onClick={() => choosePath(true)}>
+                      <FolderOpen />
+                      打开文件夹
+                    </button>
+                  </div>
+                ) : (
+                  <Files
+                    folder={folder}
+                    entries={folder ? entries : [{ id: file.id, name: nameOf(file.id) }]}
+                    current={file.id}
+                    setEntries={setEntries}
+                    open={openId}
+                    report={report}
+                  />
+                )}
+                <div className="sidebar-footer">
+                  <button className="settings" onClick={() => setDialog('settings')}>
+                    <Settings />
+                    设置
+                  </button>
+                  {updates?.availableVersion && (
+                    <IconButton
+                      className="update-button"
+                      title={'在线更新 · v' + updates.availableVersion}
+                      icon={CircleArrowUp}
+                      onClick={checkUpdates}
+                    />
+                  )}
+                  {themeMenu}
+                </div>
               </aside>
             </Panel>
           )}
@@ -645,6 +710,7 @@ export default function App() {
                 </div>
                 <div className="tools">
                   <IconButton title="查找和替换" icon={Search} onClick={find} />
+                  {!hasSidebar && themeMenu}
                   <IconButton
                     title={focus ? '退出专注' : '专注模式'}
                     icon={focus ? Minimize : Maximize}
@@ -734,8 +800,28 @@ export default function App() {
             close={() => setFinder(null)}
           />
         )}
-        {settings && (
-          <Modal title="设置" onClose={() => !updates?.installing && setSettings(false)}>
+        {dialog === 'updates' && updates && (
+          <Modal title="在线更新" onClose={() => !updates.installing && setDialog(null)}>
+            {updates.panel}
+          </Modal>
+        )}
+        {dialog === 'settings' && (
+          <Modal title="设置" onClose={() => setDialog(null)}>
+            <div className="pref">
+              主题
+              <div className="theme-options" role="group" aria-label="主题">
+                {themes.map(({ id, name, icon: Icon }) => (
+                  <button
+                    key={id}
+                    aria-pressed={prefs.theme === id}
+                    onClick={() => setPrefs({ ...prefs, theme: id })}
+                  >
+                    <Icon />
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
             {(
               [
                 ['size', '正文字号', 14, 24, 1, 'px'],
@@ -759,14 +845,10 @@ export default function App() {
                 </span>
               </label>
             ))}
-            {updates?.panel}
+            {updates?.preference}
             <div className="modal-actions">
               <button onClick={() => setPrefs(defaultPrefs)}>恢复默认</button>
-              <button
-                className="primary"
-                disabled={updates?.installing}
-                onClick={() => setSettings(false)}
-              >
+              <button className="primary" onClick={() => setDialog(null)}>
                 完成
               </button>
             </div>

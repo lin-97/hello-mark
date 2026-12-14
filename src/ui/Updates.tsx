@@ -107,19 +107,22 @@ function useDesktopUpdates(dirty: boolean) {
       {update?.body && <div className="update-notes">{update.body}</div>}
       {stage === 'ready' && dirty && <span>请先保存当前文档，再安装更新。</span>}
       {error && <span role="status">{error}</span>}
-      <label>
-        <input
-          type="checkbox"
-          checked={automatic}
-          onChange={(event) => {
-            const enabled = event.target.checked
-            setAutomatic(enabled)
-            localStorage.setItem('checkUpdates', enabled ? 'on' : 'off')
-          }}
-        />
-        启动时自动检查更新
-      </label>
     </section>
   )
-  return { panel, checkNow, installing, available: Boolean(update) && stage !== 'installed' }
+  const preference = (
+    <label className="update-preference">
+      <input
+        type="checkbox"
+        checked={automatic}
+        onChange={(event) => {
+          const enabled = event.target.checked
+          setAutomatic(enabled)
+          localStorage.setItem('checkUpdates', enabled ? 'on' : 'off')
+        }}
+      />
+      启动时自动检查更新
+    </label>
+  )
+  const availableVersion = stage === 'installed' ? undefined : update?.version
+  return { panel, preference, checkNow, installing, availableVersion }
 }

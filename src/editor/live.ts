@@ -40,7 +40,7 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
   const active = (a: number, b: number) => selTo > a && selFrom < b
   for (let i = doc.lineAt(from).number, last = doc.lineAt(to).number; i <= last; i++) {
     const line = doc.line(i)
-    if (line.length === 0) lineStyle(line.from, 'md-gap')
+    if (line.length === 0 && doc.length > 0) lineStyle(line.from, 'md-gap')
   }
   syntaxTree(state).iterate({
     from,
@@ -115,14 +115,15 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
           hide(a, a + 1)
           hide(end.from, b)
         }
-      } else if (name === 'Image' && !active(a, b) && isLocal(path)) {
+      } else if (name === 'Image') {
         const url = node.getChild('URL')
         if (url) {
           const src = doc.sliceString(url.from, url.to)
-          if (!src.includes('://')) {
+          const embedded = /^data:image\/(png|jpeg|gif|webp);base64,/i.test(src)
+          if (embedded || (isLocal(path) && !active(a, b) && !src.includes(':'))) {
             marks.push(
               Decoration.replace({
-                widget: new Picture(path, src, doc.sliceString(a + 2, url.from - 2)),
+                widget: new Picture(path, src, doc.sliceString(a + 2, url.from - 2), embedded),
               }).range(a, b),
             )
           }
@@ -306,6 +307,12 @@ export function live(path: string) {
   return [
     field,
     syncViewport,
+    // Move across an embedded image or delete it as one unit in live mode.
+    EditorView.atomicRanges.of((view) =>
+      view.state.field(field).decorations.update({
+        filter: (_from, _to, mark) => mark.spec.widget instanceof Picture && mark.spec.widget.embedded,
+      }),
+    ),
     EditorView.domEventHandlers({
       compositionstart(_, view) {
         view.dispatch({ effects: composition.of(true) })

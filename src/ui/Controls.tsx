@@ -10,18 +10,20 @@ export function IconButton({
   onClick,
   disabled,
   active,
+  className,
 }: {
   title: string
   icon: LucideIcon
   onClick: () => void
   disabled?: boolean
   active?: boolean
+  className?: string
 }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>
         <button
-          className={'icon-button' + (active ? ' active' : '')}
+          className={['icon-button', active && 'active', className].filter(Boolean).join(' ')}
           aria-label={title}
           onClick={onClick}
           disabled={disabled}
@@ -42,24 +44,28 @@ export type Action = { name: string; shortcut?: string; run: () => void; checked
 export function Menu({
   children,
   label,
+  title,
   items,
   wide,
+  compact,
 }: {
   children: ReactNode
   label: string
+  title?: string
   items: (Action | null)[]
   wide?: boolean
+  compact?: boolean
 }) {
   return (
     <Dropdown.Root>
-      <Dropdown.Trigger className={wide ? 'brand' : 'icon-button'} aria-label={label}>
+      <Dropdown.Trigger className={wide ? 'brand' : 'icon-button'} aria-label={label} title={title}>
         {children}
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content
           align={wide ? 'start' : 'end'}
           sideOffset={5}
-          className="menu"
+          className={compact ? 'menu compact' : 'menu'}
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
           {items.map((item, i) =>
