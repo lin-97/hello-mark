@@ -1,12 +1,27 @@
-import { Compartment, EditorState, Range, StateEffect, StateField } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  Compartment,
+  EditorState,
+  Range,
+  StateEffect,
+  StateField,
+  type Transaction,
+} from '@codemirror/state'
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  type DecorationSet,
+} from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
-import { CodeBlock, Picture, TableBlock, TaskBox } from './widgets'
+import { CodeBlock, Picture, TaskBox } from './widgets'
+import { TableBlock } from './TableBlock'
 import { isLocal } from '../files'
 
 export const mode = new Compartment()
 const viewport = StateEffect.define<{ from: number; to: number }>()
 const composition = StateEffect.define<boolean>()
+const pointer = StateEffect.define<boolean>()
 
 function decorate(state: EditorState, start: number, end: number, path: string) {
   const { doc, selection } = state
@@ -25,7 +40,7 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
   const active = (a: number, b: number) => selTo > a && selFrom < b
   for (let i = doc.lineAt(from).number, last = doc.lineAt(to).number; i <= last; i++) {
     const line = doc.line(i)
-    if (line.length === 0 && line.from !== selFrom) lineStyle(line.from, 'md-gap')
+    if (line.length === 0) lineStyle(line.from, 'md-gap')
   }
   syntaxTree(state).iterate({
     from,
@@ -53,16 +68,13 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
           const first = doc.lineAt(a).to + 1
           const fence = doc.sliceString(a, b)
           const end = Math.max(first, doc.lineAt(closing.from).from - 1)
-          const widget = new CodeBlock(a, fence, first - a, end - a, node.toTree())
+          const widget = new CodeBlock(fence, first - a, end - a, node.toTree())
           marks.push(Decoration.replace({ block: true, widget }).range(a, b))
         }
         return false
       } else if (name === 'Table' && !active(a, b) && doc.lineAt(a).from === a) {
         marks.push(
-          Decoration.replace({ block: true, widget: new TableBlock(a, doc.sliceString(a, b)) }).range(
-            a,
-            b,
-          ),
+          Decoration.replace({ block: true, widget: new TableBlock(doc.sliceString(a, b)) }).range(a, b),
         )
         return false
       } else if (name === 'ListItem') {
@@ -71,7 +83,7 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
           marks.push(
             Decoration.replace({
               widget: new TaskBox(
-                task.from,
+                task.from - a,
                 doc.sliceString(task.from + 1, task.from + 2).toLowerCase() === 'x',
               ),
             }).range(a, task.to),
@@ -110,7 +122,7 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
           if (!src.includes('://')) {
             marks.push(
               Decoration.replace({
-                widget: new Picture(a, path, src, doc.sliceString(a + 2, url.from - 2)),
+                widget: new Picture(path, src, doc.sliceString(a + 2, url.from - 2)),
               }).range(a, b),
             )
           }
@@ -119,39 +131,151 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
       }
     },
   })
-  return Decoration.set(marks, true)
+  return marks
+}
+
+type Span = { from: number; to: number }
+
+// A change to a marker can affect the enclosing block and adjoining lines
+// (for example, a table separator makes the preceding line a header).
+function blockSpan(state: EditorState, from: number, to: number, edit: boolean): Span {
+  const { doc } = state
+  const first = doc.lineAt(from),
+    last = doc.lineAt(to)
+  let a = edit && first.number > 1 ? doc.line(first.number - 1).from : first.from
+  let b = edit && last.number < doc.lines ? doc.line(last.number + 1).to : last.to
+  const tree = syntaxTree(state)
+  function enclosing(pos: number, side: -1 | 1) {
+    let node = tree.resolve(pos, side)
+    while (node.parent?.parent && node.name !== 'ListItem') node = node.parent
+    return node.parent ? node : null
+  }
+  a = Math.min(a, enclosing(a, 1)?.from ?? a)
+  b = Math.max(b, enclosing(b, -1)?.to ?? b)
+  return { from: a, to: b }
+}
+
+function patchDecorations(
+  tr: Transaction,
+  decorations: DecorationSet,
+  window: Span,
+  path: string,
+  previous: Span,
+) {
+  const dirty: Span[] = []
+  const { changes, startState, state } = tr
+  const add = (range: Span) => {
+    if (range.to < window.from || range.from > window.to) return
+    dirty.push({ from: Math.max(window.from, range.from), to: Math.min(window.to, range.to) })
+  }
+  function oldBlock(from: number, to: number, edit: boolean) {
+    const old = blockSpan(startState, from, to, edit)
+    add({ from: changes.mapPos(old.from, -1), to: changes.mapPos(old.to, 1) })
+  }
+  changes.iterChangedRanges((a, b, c, d) => {
+    oldBlock(a, b, true)
+    add(blockSpan(state, c, d, true))
+  })
+  const current = state.selection.main
+  if (previous.from !== current.from || previous.to !== current.to) {
+    oldBlock(previous.from, previous.to, false)
+    add(blockSpan(state, current.from, current.to, false))
+  }
+  dirty.sort((a, b) => a.from - b.from)
+  const merged: Span[] = []
+  for (const part of dirty) {
+    const end = merged.at(-1)
+    if (end && end.to >= part.from) end.to = Math.max(end.to, part.to)
+    else merged.push(part)
+  }
+  let result = decorations.map(changes)
+  for (const { from, to } of merged) {
+    result = result.update({
+      filterFrom: from,
+      filterTo: to,
+      filter: (a, b) => b < from || a > to,
+      add: decorate(state, from, to, path),
+      sort: true,
+    })
+  }
+  return result
 }
 
 // Block replacements must be supplied by state before CodeMirror measures the viewport.
 export function live(path: string) {
   const field = StateField.define({
     create(state) {
-      return { from: 0, to: 16000, composing: false, decorations: decorate(state, 0, 16000, path) }
+      return {
+        from: 0,
+        to: Math.min(16000, state.doc.length),
+        composing: false,
+        dragging: false,
+        selection: state.selection.main,
+        decorations: Decoration.set(decorate(state, 0, 16000, path), true),
+      }
     },
     update(value, tr) {
-      let { from, to, composing } = value
-      for (const effect of tr.effects) {
-        if (effect.is(viewport)) ({ from, to } = effect.value)
-        if (effect.is(composition)) composing = effect.value
+      let { from, to, composing, dragging } = value
+      let rebuild = false
+      if (tr.docChanged) {
+        from = tr.changes.mapPos(from, -1)
+        to = tr.changes.mapPos(to, 1)
+        // Large pastes must not grow the decoration buffer to the entire file.
+        if (to - from > Math.max(24000, value.to - value.from + 6000)) {
+          to = from + 16000
+          rebuild = true
+        }
       }
-      if (composing) return { ...value, composing, decorations: value.decorations.map(tr.changes) }
+      for (const effect of tr.effects) {
+        if (effect.is(viewport)) {
+          from = effect.value.from
+          to = Math.min(tr.state.doc.length, effect.value.to)
+          rebuild = true
+        }
+        if (effect.is(composition)) composing = effect.value
+        if (effect.is(pointer)) dragging = effect.value
+      }
+      if (composing)
+        return { ...value, composing, from, to, decorations: value.decorations.map(tr.changes) }
+      const treeUpdated = !tr.docChanged && syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      if (dragging && !tr.docChanged && !rebuild && !treeUpdated) return { ...value, dragging }
+      const selection = tr.state.selection.main
       if (
         !tr.docChanged &&
-        !tr.selection &&
+        !treeUpdated &&
         !value.composing &&
-        from === value.from &&
-        to === value.to &&
-        syntaxTree(tr.startState) === syntaxTree(tr.state)
-      )
-        return value
-      return { from, to, composing, decorations: decorate(tr.state, from, to, path) }
+        !rebuild &&
+        selection.eq(value.selection)
+      ) {
+        return value.dragging === dragging ? value : { ...value, dragging }
+      }
+      const decorations =
+        rebuild || treeUpdated || value.composing
+          ? Decoration.set(decorate(tr.state, from, to, path), true)
+          : patchDecorations(tr, value.decorations, { from, to }, path, value.selection)
+      return { from, to, composing, dragging, selection, decorations }
     },
     provide: (f) => EditorView.decorations.from(f, (v) => v.decorations),
   })
   const syncViewport = ViewPlugin.fromClass(
     class {
       frame = 0
+      // Hold the existing layout until a click or drag has finished.
+      press = (event: PointerEvent) => {
+        if (
+          event.button === 0 &&
+          !(event.target as Element).closest('input,button,.table-widget,.code-widget')
+        )
+          this.view.dispatch({ effects: pointer.of(true) })
+      }
+      release = () => {
+        if (this.view.state.field(field, false)?.dragging)
+          this.view.dispatch({ effects: pointer.of(false) })
+      }
       constructor(readonly view: EditorView) {
+        view.contentDOM.addEventListener('pointerdown', this.press)
+        window.addEventListener('pointerup', this.release)
+        window.addEventListener('pointercancel', this.release)
         this.refresh()
       }
       update(update: ViewUpdate) {
@@ -172,6 +296,9 @@ export function live(path: string) {
         })
       }
       destroy() {
+        this.view.contentDOM.removeEventListener('pointerdown', this.press)
+        window.removeEventListener('pointerup', this.release)
+        window.removeEventListener('pointercancel', this.release)
         cancelAnimationFrame(this.frame)
       }
     },

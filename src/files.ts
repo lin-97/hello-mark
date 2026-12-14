@@ -33,7 +33,7 @@ export function blank() {
   return makeDoc('new:' + crypto.randomUUID() + '/未命名.md', '')
 }
 
-export async function loadFile(id: string) {
+export async function loadFile(id: string, previous?: FileData) {
   if (id.startsWith(guide)) return makeDoc(id, samples[id.replace(guide, './guide')])
   if (!desktop) {
     const file = browserFiles.get(id)
@@ -43,8 +43,34 @@ export async function loadFile(id: string) {
       new TextDecoder('utf-8', { ignoreBOM: true, fatal: true }).decode(await file.arrayBuffer()),
     )
   }
-  const data = await invoke<{ text: string; revision: string }>('read_document', { path: id })
-  return makeDoc(id, data.text, data.revision)
+  const data = await invoke<{ text: string; revision: string } | null>('read_document', {
+    path: id,
+    revision: previous?.revision,
+  })
+  return data ? makeDoc(id, data.text, data.revision) : previous!
+}
+
+export type SearchHit = { id: string; line: number; excerpt: string }
+
+export async function searchFolder(folder: string, query: string): Promise<SearchHit[]> {
+  if (isLocal(folder)) return invoke('search_folder', { path: folder, query })
+  const hits: SearchHit[] = []
+  const ids =
+    folder === guide
+      ? Object.keys(samples).map((path) => path.replace('./guide', guide))
+      : [...browserFiles.keys()].filter((id) => id.startsWith(folder + '/'))
+  const needle = query.toLowerCase()
+  for (const id of ids) {
+    const { text } = await loadFile(id)
+    for (const [i, line] of text.split('\n').entries()) {
+      const pos = line.toLowerCase().indexOf(needle)
+      if (pos < 0) continue
+      const start = Math.max(0, pos - 32)
+      hits.push({ id, line: i + 1, excerpt: line.slice(start, start + 140) })
+      if (hits.length === 100) return hits
+    }
+  }
+  return hits
 }
 
 export async function listFolder(path: string): Promise<Entry[]> {
@@ -113,6 +139,7 @@ export async function writeFile(file: FileData, content: string, saveAs: boolean
   const text = encodeText(content, file.format)
   if (!desktop) {
     download(nameOf(file.id), text)
+    if (browserFiles.has(file.id)) browserFiles.set(file.id, new File([text], nameOf(file.id)))
     return makeDoc(file.id, text)
   }
   let path = file.id

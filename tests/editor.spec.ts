@@ -7,11 +7,11 @@ test.beforeEach(async ({ page }) => {
   })
   await page.goto('/')
   await expect(page.locator('.md-h1')).toHaveText('渲染引擎', { timeout: 10000 })
+  await expect(page.locator('.outline button')).toHaveCount(3)
 })
 
 test('renders the reference document and controls at desktop and compact widths', async ({ page }) => {
   await expect(page.locator('.file-row.selected')).toContainText('渲染引擎.md')
-  await expect(page.locator('.outline button')).toHaveCount(3)
   await expect(page.locator('.task-box')).toHaveCount(2)
   await expect(page.locator('table td')).toHaveCount(9)
   await page.screenshot({ path: 'test-results/desktop.png' })
@@ -132,7 +132,7 @@ test('Rust uses the same syntax colors in preview, inline editing and source', a
       'rgb(32, 90, 179)',
     )
     await expect(page.locator(selector + ' .syntax-type').first()).toHaveText('Edit')
-    await expect(page.locator('.file-row.selected')).toHaveCSS('background-color', 'rgb(226, 226, 226)')
+    await expect(page.locator('.file-row.selected')).toHaveCSS('background-color', 'rgb(229, 229, 229)')
   }
   await verify('.code-widget')
   await page.screenshot({ path: 'test-results/highlight.png' })
@@ -180,4 +180,225 @@ test('language-aware code blocks distinguish JS strings and numbers and preserve
   const download = page.waitForEvent('download')
   await page.keyboard.press('ControlOrMeta+s')
   expect(await readFile(await (await download).path(), 'utf8')).toBe(text)
+})
+
+test('compact outline opens, filters and jumps without resizing the editor', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 })
+  await expect(page.locator('.outline')).toBeHidden()
+  const editor = page.locator('.editor-area')
+  const before = await editor.boundingBox()
+  await page.getByRole('button', { name: '文档大纲' }).click()
+  const input = page.getByPlaceholder('定位标题')
+  await expect(page.locator('.floating button')).toHaveCount(4)
+  await page.screenshot({ path: 'test-results/outline.png' })
+  await input.fill('验证')
+  await expect(page.locator('.floating button')).toHaveText('验证清单')
+  expect(await editor.boundingBox()).toEqual(before)
+  await input.press('Enter')
+  await expect(input).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await expect(input).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(input).toBeHidden()
+})
+
+test('workspace text search opens the matching line', async ({ page }) => {
+  await page.keyboard.press('ControlOrMeta+Shift+f')
+  const field = page.getByPlaceholder('搜索 Markdown 正文')
+  await field.fill('临时文件')
+  await expect(page.locator('.results')).toContainText('系统架构.md')
+  await field.press('Enter')
+  await expect(page.locator('.md-h1')).toHaveText('系统架构')
+  await expect
+    .poll(() => page.evaluate(() => getSelection()?.anchorNode?.textContent))
+    .toContain('Rust 负责读取')
+})
+
+test('table controls float, resize, align, add and delete without shifting on focus', async ({
+  page,
+}) => {
+  await page.locator('.code-widget .syntax-keyword').first().waitFor()
+  const below = page.locator('.md-h2').last()
+  const y = async () => (await below.boundingBox())!.y
+  const before = await y()
+  const cell = page.locator('td input').first()
+  await cell.click()
+  await expect(page.locator('.table-tools')).toBeVisible()
+  expect(await y()).toBe(before)
+  await page.screenshot({ path: 'test-results/table-edit.png' })
+  await cell.click({ button: 'right' })
+  await page.getByRole('button', { name: '居中对齐' }).click()
+  await expect(cell).toHaveCSS('text-align', 'center')
+  await cell.press('ControlOrMeta+Enter')
+  await expect(page.locator('table tr')).toHaveCount(5)
+  await expect(page.locator('td input').nth(3)).toBeFocused()
+  await page.locator('td input').nth(3).click({ button: 'right' })
+  await page.getByRole('button', { name: '删行' }).click()
+  await expect(page.locator('table tr')).toHaveCount(4)
+  await page.locator('td input').last().press('Tab')
+  await expect(page.locator('table tr')).toHaveCount(5)
+  const header = page.locator('th').first()
+  const width = (await header.boundingBox())!.width
+  const handle = (await header.locator('.resize-column').boundingBox())!
+  await page.mouse.move(handle.x + 2, handle.y + 8)
+  await page.mouse.down()
+  await page.mouse.move(handle.x + 66, handle.y + 8)
+  await page.mouse.up()
+  expect((await header.boundingBox())!.width).toBeGreaterThan(width + 30)
+})
+
+test('editing above mapped widgets keeps their targets, Markdown and worker outline in sync', async ({
+  page,
+}) => {
+  const heading = page.locator('.md-h2').first()
+  await heading.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('（局部刷新）')
+  await expect(page.locator('.outline')).toContainText('局部刷新')
+  await page.locator('.task-box').last().check()
+  const cell = page.locator('td input').first()
+  await cell.fill('测|试')
+  await expect(cell).toBeFocused()
+  await page.getByRole('button', { name: '切换源码模式' }).click()
+  const source = page.locator('.cm-content')
+  await expect(source).toContainText('## 增量解析（局部刷新）')
+  await expect(source).toContainText('| 测\\|试 | 1 MB |')
+  await expect(source).toContainText('- [x] 测试长文滚动')
+})
+
+test('restores cursor, scroll and undo for saved files and discards unsaved changes', async ({
+  page,
+}) => {
+  const [dialog] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('ControlOrMeta+o'),
+  ])
+  await dialog.setFiles({
+    name: '会话.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# 会话\n\n' + '段落内容\n\n'.repeat(180) + '结尾'),
+  })
+  await expect(page.locator('.md-h1')).toHaveText('会话')
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText('已写入')
+  await expect(page.locator('.cm-content')).toContainText('结尾已写入')
+  const download = page.waitForEvent('download')
+  await page.keyboard.press('ControlOrMeta+s')
+  await download
+  await expect(page.locator('[aria-label="未保存"]')).toHaveCount(0)
+  const scroll = () => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)
+  await expect.poll(scroll).toBeGreaterThan(1000)
+  // CodeMirror estimates offscreen line heights. Compare the visible text itself.
+  const ending = page.locator('.cm-line').filter({ hasText: '结尾已写入' })
+  const position = async () => (await ending.boundingBox())!.y
+  const before = await position()
+  await page.locator('.file-row').filter({ hasText: '系统架构.md' }).click()
+  await page.getByRole('button', { name: '后退' }).click()
+  await expect(page.locator('.cm-content')).toContainText('结尾已写入')
+  await expect.poll(async () => Math.abs((await position()) - before)).toBeLessThan(3)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(page.locator('.cm-content')).not.toContainText('已写入')
+  await page.keyboard.insertText('追加')
+  await expect(page.locator('.cm-content')).toContainText('结尾追加')
+  await page.locator('.file-row').filter({ hasText: '系统架构.md' }).click()
+  await page.getByRole('button', { name: '放弃更改' }).click()
+  await expect(page.locator('.md-h1')).toHaveText('系统架构')
+  await page.getByRole('button', { name: '后退' }).click()
+  await expect(page.locator('.md-h1')).toHaveText('会话')
+  await page.keyboard.press('ControlOrMeta+End')
+  await expect(page.locator('.cm-content')).toContainText('结尾已写入')
+})
+
+test('large outlines keep a bounded DOM and allow jumping to the last heading', async ({ page }) => {
+  const [dialog] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('ControlOrMeta+o'),
+  ])
+  const text =
+    '# 长大纲\n\n' +
+    Array.from({ length: 5000 }, (_, i) => '## 小节 ' + (i + 1) + '\n\n段落内容\n\n').join('')
+  await dialog.setFiles({ name: '多章节.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  const list = page.locator('.outline-items')
+  await expect(list.locator('button').first()).toHaveText('小节 1')
+  expect(await list.locator('button').count()).toBeLessThan(50)
+  await list.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  const last = list.getByRole('button', { name: '小节 5000' })
+  await last.click()
+  await expect(page.locator('.md-h2').filter({ hasText: '小节 5000' })).toBeInViewport()
+  await page.keyboard.press('ControlOrMeta+Shift+k')
+  await page.getByPlaceholder('定位标题').fill('小节 3200')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.md-h2').filter({ hasText: '小节 3200' })).toBeInViewport()
+})
+
+test('deleting and restoring a fence reparses the affected blocks', async ({ page }) => {
+  const [dialog] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.keyboard.press('ControlOrMeta+o'),
+  ])
+  const text = ['# 样例', '', '~~~', 'plain', '~~~', '', '## 标题', '', '- [ ] 任务'].join('\n')
+  await dialog.setFiles({ name: '区块.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  await page.locator('.code-widget pre div').first().click()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Delete')
+  await expect(page.locator('.md-h2')).toHaveCount(0)
+  await expect(page.locator('.task-box')).toHaveCount(0)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(page.locator('.md-h2')).toHaveText('标题')
+  await expect(page.locator('.task-box')).toHaveCount(1)
+})
+
+test('desktop IPC mock defers offscreen images, restores dimensions and checks revision on focus', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const calls: string[] = []
+    Object.assign(window, {
+      isTauri: true,
+      calls,
+      __TAURI_INTERNALS__: {
+        metadata: { currentWindow: { label: 'main' } },
+        transformCallback: () => 1,
+        unregisterCallback: () => {},
+        invoke: async (cmd: string, args: { revision?: string }) => {
+          if (cmd === 'take_open_file') return '/workspace/图片.md'
+          if (cmd === 'read_document') {
+            calls.push(cmd + ':' + (args.revision ?? 'initial'))
+            if (args.revision === 'r1') return null
+            return {
+              text: '# 图片测试\n\n' + '文字\n\n'.repeat(80) + '![图](assets/a.png)\n\n结尾',
+              revision: 'r1',
+            }
+          }
+          if (cmd === 'read_image') {
+            calls.push(cmd)
+            const canvas = document.createElement('canvas')
+            canvas.width = 240
+            canvas.height = 100
+            return new Promise((resolve) =>
+              canvas.toBlob(async (blob) => resolve(await blob!.arrayBuffer())),
+            )
+          }
+          return 1
+        },
+      },
+    })
+  })
+  await page.reload()
+  await expect(page.locator('.md-h1')).toHaveText('图片测试')
+  const calls = () => page.evaluate(() => (window as Window & { calls: string[] }).calls)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(calls).toContain('read_document:r1')
+  expect(await calls()).not.toContain('read_image')
+  await page.keyboard.press('ControlOrMeta+End')
+  const image = page.locator('img.md-picture')
+  await expect(image).toHaveJSProperty('naturalWidth', 240)
+  await page.getByRole('button', { name: '切换源码模式' }).click()
+  await page.getByRole('button', { name: '切换即时排版' }).click()
+  await expect(image).toHaveAttribute('width', '240')
+  await expect(image).toHaveAttribute('height', '100')
 })
