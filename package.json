@@ -7,12 +7,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:harmony": "tsc --noEmit && vite build --mode harmony --outDir harmony/entry/src/main/resources/rawfile/web --emptyOutDir",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:ui": "playwright test",
     "test:perf": "node tests/performance.mjs",
+    "test:harmony": "npm run build:harmony && node tests/harmony.mjs",
     "tauri": "tauri",
     "desktop": "tauri dev",
     "package": "tauri build",
+    "package:harmony": "npm run build:harmony && cd harmony && ohpm install && hvigorw --mode module -p module=entry@default -p product=default -p buildMode=debug assembleHap --no-daemon",
     "package:win": "tauri build --target x86_64-pc-windows-gnu --bundles nsis"
   },
   "dependencies": {

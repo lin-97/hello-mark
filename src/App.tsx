@@ -35,6 +35,7 @@ import {
   blank,
   guide,
   desktop,
+  harmony,
   loadFile,
   listFolder,
   mac,
@@ -53,6 +54,11 @@ import { findSection, Outline, WorkspaceSearch } from './ui/Navigation'
 import { getDraft, setDraft } from './draft'
 
 const loadList = (key: string): string[] => JSON.parse(localStorage.getItem(key) ?? '[]')
+function saveList(key: string, ids: string[]) {
+  // External documents can be reopened only while the picker grant is alive.
+  const persistent = harmony ? ids.filter((id) => id.startsWith(guide)) : ids
+  localStorage.setItem(key, JSON.stringify(persistent))
+}
 const defaultPrefs = { size: 17, width: 760, leading: 1.75 }
 const initial = await loadFile(welcome)
 const exampleFiles = await listFolder(guide)
@@ -200,7 +206,7 @@ export default function App() {
   }
   async function save(as = false): Promise<boolean> {
     const doc = view.current!.state.doc
-    if (!as && !dirty && isLocal(file.id)) {
+    if (!as && !dirty && (isLocal(file.id) || file.id.startsWith('harmony:'))) {
       notify('已保存')
       return true
     }
@@ -220,7 +226,7 @@ export default function App() {
       setDirty(changed)
       if (!changed) discard()
       if (folder !== guide && result.id !== file.id) refreshFolder()
-      notify(desktop ? '已保存' : '已下载 Markdown 文件')
+      notify(desktop || harmony ? '已保存' : '已下载 Markdown 文件')
       return !changed
     } catch (e) {
       if (e === 'EXTERNAL_CHANGE') conflict()
@@ -337,10 +343,10 @@ export default function App() {
     localStorage.setItem('prefs', JSON.stringify(prefs))
   }, [prefs])
   useEffect(() => {
-    localStorage.setItem('stars', JSON.stringify(stars))
+    saveList('stars', stars)
   }, [stars])
   useEffect(() => {
-    localStorage.setItem('recent', JSON.stringify(recent))
+    saveList('recent', recent)
   }, [recent])
   useEffect(() => {
     const title = (dirty ? '• ' : '') + nameOf(file.id) + ' — HelloMark'
@@ -438,7 +444,7 @@ export default function App() {
           void save(e.shiftKey)
           break
         case 'o':
-          choosePath(e.shiftKey)
+          if (!harmony || !e.shiftKey) choosePath(e.shiftKey)
           break
         case 'n':
           newFile()
@@ -484,7 +490,7 @@ export default function App() {
   const files: Action[] = [
     { name: '新建文档', shortcut: mod + 'N', run: newFile },
     { name: '打开文件…', shortcut: mod + 'O', run: () => choosePath() },
-    { name: '打开文件夹…', shortcut: mod + '⇧O', run: () => choosePath(true) },
+    ...(harmony ? [] : [{ name: '打开文件夹…', shortcut: mod + '⇧O', run: () => choosePath(true) }]),
   ]
   const more: (Action | null)[] = [
     ...files,

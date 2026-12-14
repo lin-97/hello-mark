@@ -1,0 +1,10 @@
+.idea/
+.hvigor/
+.ohpm/
+oh_modules/
+local.properties
+build/
+entry/src/main/resources/rawfile/web/
+*.p12
+*.p7b
+*.cer

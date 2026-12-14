@@ -2,8 +2,9 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { decodeText, encodeText, nameOf } from './document'
 
-export const desktop = isTauri()
-export const mac = navigator.platform.includes('Mac')
+export const harmony = import.meta.env.MODE === 'harmony'
+export const desktop = !harmony && isTauri()
+export const mac = !harmony && navigator.platform.includes('Mac')
 export const mod = mac ? '⌘' : 'Ctrl+'
 export const guide = 'guide:'
 export const welcome = guide + '/技术方案/渲染引擎.md'
@@ -15,6 +16,18 @@ const samples = import.meta.glob('./guide/**/*.md', {
   import: 'default',
 }) as Record<string, string>
 const browserFiles = new Map<string, File>()
+
+interface HarmonyFiles {
+  pick(suggestedName: string, existingId: string): Promise<string>
+  read(id: string): Promise<[revision: string, text: string]>
+  write(id: string, text: string, expected: string): Promise<string>
+}
+
+function harmonyFiles() {
+  const bridge = (window as Window & { helloMarkFiles?: HarmonyFiles }).helloMarkFiles
+  if (!bridge) throw Error('未连接鸿蒙文件服务，请在 HelloMark 应用中打开')
+  return bridge
+}
 
 export type Entry = { id: string; name: string; children?: Entry[] }
 export type FileData = {
@@ -35,6 +48,10 @@ export function blank() {
 
 export async function loadFile(id: string, previous?: FileData) {
   if (id.startsWith(guide)) return makeDoc(id, samples[id.replace(guide, './guide')])
+  if (harmony) {
+    const [revision, text] = await harmonyFiles().read(id)
+    return makeDoc(id, text, revision)
+  }
   if (!desktop) {
     const file = browserFiles.get(id)
     if (!file) throw Error('请重新选择该文件')
@@ -105,6 +122,7 @@ export async function listFolder(path: string): Promise<Entry[]> {
 }
 
 export async function choose(directory = false): Promise<string | null> {
+  if (harmony) return directory ? null : (await harmonyFiles().pick('', '')) || null
   if (desktop)
     return open({ directory, recursive: directory, filters: directory ? [] : filters, multiple: false })
   return new Promise((resolve) => {
@@ -137,6 +155,15 @@ export function download(name: string, text: string, type = 'text/markdown') {
 
 export async function writeFile(file: FileData, content: string, saveAs: boolean, folder: string) {
   const text = encodeText(content, file.format)
+  if (harmony) {
+    const bridge = harmonyFiles()
+    // Picker grants are session-scoped. A restored draft needs a fresh destination.
+    const id = await bridge.pick(nameOf(file.id), saveAs ? '' : file.id)
+    if (!id) return null
+    const revision = await bridge.write(id, text, id === file.id ? (file.revision ?? '') : '')
+    if (revision === 'EXTERNAL_CHANGE') throw revision
+    return makeDoc(id, text, revision)
+  }
   if (!desktop) {
     download(nameOf(file.id), text)
     if (browserFiles.has(file.id)) browserFiles.set(file.id, new File([text], nameOf(file.id)))
