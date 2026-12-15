@@ -6,11 +6,11 @@
 
 專注寫作的原生 Markdown 編輯器。以 Rust 和 GPUI Kit 開發，可直接在排版後的內文、表格和程式碼區塊中編輯。
 
-**這是 2.0 預覽版。** `dev` 只開發 2.0，[`main`](https://github.com/lin-97/hello-mark/tree/main) 保留 1.x。[下載 1.x 正式版](https://github.com/lin-97/hello-mark/releases/tag/v1.6.1)
+[**下載 HelloMark 2.0.0**](https://github.com/lin-97/hello-mark/releases/tag/v2.0.0)
 
-## 試用預覽版
+## 從 1.x 升級
 
-在 [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml?query=branch%3Adev) 開啟成功的 `dev` 建置，從 Artifacts 下載對應平台的封存檔。解壓縮後可用隨附的 SHA-256 檔案驗證下載內容。
+請先儲存文件並結束 1.x。若要保留草稿、最近開啟的文件和偏好設定，請先從發行頁下載對應平台的 `HelloMark-Export-1x`，匯出備份後再安裝 2.0，接著在設定中匯入 1.x 資料。預覽版使用獨立目錄，請先將需要的草稿另存為檔案。
 
 | 平台 | 產物 |
 | --- | --- |
@@ -18,7 +18,9 @@
 | Windows x64 | 目前使用者的 EXE 安裝程式或免安裝 ZIP |
 | Linux x64 | DEB、AppImage 與 tar.gz，需要 glibc 2.39 以上版本和圖形環境 |
 
-**預覽期間建議使用副本測試。** 按 ⌘S（Windows、Linux 用 Ctrl+S）儲存目前檔案，加按 Shift 可另存新檔。其他程式修改檔案後，未編輯的文件會自動更新。若有尚未儲存的變更，標題列會提示另存新檔。
+## 使用方式
+
+按 ⌘S（Windows、Linux 用 Ctrl+S）儲存目前檔案，加按 Shift 可另存新檔。其他程式修改檔案後，未編輯的文件會自動更新。若有尚未儲存的變更，標題列會提示另存新檔。
 
 - 未儲存的變更會自動備份至本機草稿，重新啟動時復原。關閉時可選擇保留草稿或捨棄變更。
 - 直接貼上截圖或圖片檔。首次儲存時，圖片會存放在文件旁的 `assets/` 資料夾，Markdown 使用相對路徑。
@@ -42,6 +44,6 @@ cargo test --release --locked --features verify
 python3 scripts/package.py
 ```
 
-預覽包與校驗檔位於 `release/`。PR 和 `dev` 推送會執行三個平台的建置及單元測試。符合 Cargo 版本的 `v2.*` 標籤會建立預發行草稿。[快捷鍵、原生互動驗證與效能記錄（簡體中文）](docs/verification.md)
+安裝包與校驗檔位於 `release/`。PR 和 `dev` 推送會執行三個平台的建置及單元測試。符合 Cargo 版本的 `v2.*` 標籤會建立正式發行草稿。[快捷鍵、原生互動驗證與效能記錄（簡體中文）](docs/verification.md)
 
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)

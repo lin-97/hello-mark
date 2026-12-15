@@ -78,14 +78,14 @@ jobs:
           name: Editor-tests-${{ matrix.platform }}
           path: target/editor-tests/
           retention-days: 14
-      - name: 构建和校验原生预览包
+      - name: 构建和校验原生安装包
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/package.py
       - name: 通过更新器校验安装包并拒绝截断和篡改副本
         run: cargo test --release --locked --features verify packaged_download_integrity -- --ignored --nocapture
-      - name: 验证 Windows 安装、启动、回退、再次升级和卸载
+      - name: 验证 Windows 正式版和预览版安装、重启、数据隔离与卸载
         if: runner.os == 'Windows'
         run: python scripts/check_install.py
-      - name: 验证 DEB 和 AppImage 安装、启动、回退和再次升级
+      - name: 验证 DEB 和 AppImage 正式版和预览版安装、重启与数据隔离
         if: runner.os == 'Linux'
         run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- python3 scripts/check_install.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -117,7 +117,7 @@ jobs:
           retention-days: 14
 
   release:
-    name: 创建 2.0 预发布草稿
+    name: 创建正式发布草稿
     needs: desktop
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2.')
     runs-on: ubuntu-24.04
@@ -136,20 +136,24 @@ jobs:
           for folder in packages/HelloMark-*; do
             (cd "$folder" && sha256sum -c --strict ./*.sha256)
           done
-          python3 scripts/preview_manifest.py "${GITHUB_REF_NAME#v}" packages > hellomark-preview.json
+          python3 scripts/release_manifest.py "${GITHUB_REF_NAME#v}" packages > hellomark.json
+          # 1.x clients always read this file on the latest release. Keep them on
+          # the signed 1.x packages until the user has exported their WebView data.
+          gh release download v1.6.1 --pattern latest.json
+          echo "e3cb57306f2c7b760e60073059961ee8bb04e87472bf62e1a475c1f4a93e34b7  latest.json" | sha256sum -c -
           sudo apt-get update
           sudo apt-get install -y minisign
           npm install --ignore-scripts --no-save @tauri-apps/cli@2.13.1
-      - name: 签署预览版清单
+      - name: 签署 2.x 正式版清单
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: node_modules/.bin/tauri signer sign --app-version "${GITHUB_REF_NAME#v}" hellomark-preview.json
-      - name: 用预览版公钥复核并上传预发布草稿
+        run: node_modules/.bin/tauri signer sign --app-version "${GITHUB_REF_NAME#v}" hellomark.json
+      - name: 用内置公钥复核并上传正式发布草稿
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          base64 -d hellomark-preview.json.sig > preview.minisig
-          minisign -V -P "$(cat assets/preview.pub)" -m hellomark-preview.json -x preview.minisig
-          gh release create "$GITHUB_REF_NAME" packages/*/* hellomark-preview.json{,.sig} \
-            --verify-tag --draft --prerelease --title "HelloMark ${GITHUB_REF_NAME#v}" --generate-notes
+          base64 -d hellomark.json.sig > hellomark.minisig
+          minisign -V -P "$(cat assets/updates.pub)" -m hellomark.json -x hellomark.minisig
+          gh release create "$GITHUB_REF_NAME" packages/*/* latest.json hellomark.json{,.sig} \
+            --verify-tag --draft --title "HelloMark ${GITHUB_REF_NAME#v}" --generate-notes

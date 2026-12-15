@@ -1,4 +1,4 @@
-"""Collect the four installer digests signed by the preview release job."""
+"""Collect the four installer digests signed by the release job."""
 
 import hashlib
 import json
@@ -23,7 +23,7 @@ def manifest(version, root):
             if not path.stat().st_size or checksum.strip() != f"{sha}  {name}":
                 sys.exit(f"Invalid installer or checksum: {name}")
             packages[name] = {"size": path.stat().st_size, "sha256": sha}
-    return {"channel": "hellomark-preview", "version": version, "packages": packages}
+    return {"channel": "hellomark", "version": version, "packages": packages}
 
 
 if __name__ == "__main__":

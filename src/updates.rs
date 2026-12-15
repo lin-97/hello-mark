@@ -18,8 +18,8 @@ const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const PAGE: &str = "https://github.com/lin-97/hello-mark/releases";
 const RELEASES: &str = "https://api.github.com/repos/lin-97/hello-mark/releases";
 
-const MANIFEST: &str = "hellomark-preview.json";
-const PUBLIC_KEY: &str = include_str!("../assets/preview.pub");
+const MANIFEST: &str = "hellomark.json";
+const PUBLIC_KEY: &str = include_str!("../assets/updates.pub");
 
 #[derive(Default)]
 pub struct Updates {
@@ -32,6 +32,7 @@ pub struct Updates {
 struct Release {
     tag_name: String,
     draft: bool,
+    prerelease: bool,
     assets: Vec<Asset>,
 }
 
@@ -87,6 +88,8 @@ fn latest(releases: Vec<Release>, os: &str, arch: &str, ext: &str) -> Option<Ver
         .filter_map(|release| {
             let version = Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
             if release.draft
+                || release.prerelease
+                || !version.pre.is_empty()
                 || version.major != current.major
                 || !version.cmp_precedence(&current).is_gt()
             {
@@ -113,7 +116,7 @@ fn agent(seconds: u64) -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(tls)
         .timeout_global(Some(Duration::from_secs(seconds)))
-        .user_agent(concat!("HelloMark-Preview/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("HelloMark/", env!("CARGO_PKG_VERSION")))
         .build()
         .new_agent()
 }
@@ -134,8 +137,8 @@ fn signed_package(
     let sig = Signature::decode(std::str::from_utf8(&sig)?)?;
     PublicKey::from_base64(key.trim())?.verify(data, &sig, false)?;
     let mut manifest: Manifest = serde_json::from_slice(data)?;
-    if manifest.channel != "hellomark-preview" || manifest.version != version.to_string() {
-        return Err(io::Error::other("Wrong preview channel or version").into());
+    if manifest.channel != "hellomark" || manifest.version != version.to_string() {
+        return Err(io::Error::other("Wrong release channel or version").into());
     }
     let package = manifest
         .packages
@@ -280,7 +283,7 @@ impl Editor {
                     match result {
                         Ok(path) => editor.offer_install(path, w, cx),
                         Err(err) => {
-                            eprintln!("Cannot download preview: {err}");
+                            eprintln!("Cannot download update: {err}");
                             drop(w.prompt(
                                 PromptLevel::Warning,
                                 "更新下载或校验失败",
@@ -306,11 +309,11 @@ impl Editor {
         let portable = path.extension().is_some_and(|ext| ext == "AppImage");
         let ready = !self.docs.iter().any(|d| d.dirty() || d.saving);
         let detail = if portable {
-            "退出预览版后，使用下载的新 AppImage 替换旧文件。"
+            "退出 HelloMark 后，使用下载的新 AppImage 替换旧文件。"
         } else if !ready {
-            "当前有文档尚未保存完成。请先保存并退出预览版，再打开安装包。"
+            "当前有文档尚未保存完成。请先保存并退出 HelloMark，再打开安装包。"
         } else {
-            "打开系统安装包后将退出预览版。请按系统提示完成安装。"
+            "打开系统安装包后将退出 HelloMark。请按系统提示完成安装。"
         };
         let mut buttons = vec![PromptButton::new("显示文件"), PromptButton::cancel("稍后")];
         let can_install = ready && !portable;
@@ -368,7 +371,7 @@ impl Editor {
                                 drop(w.prompt(
                                     PromptLevel::Info,
                                     &format!("HelloMark {CURRENT} 暂无可用更新"),
-                                    Some("仅检查适用于当前平台的 2.x 预览版。"),
+                                    Some("仅检查适用于当前平台的 2.x 正式版。"),
                                     &["好"],
                                     cx,
                                 ));
@@ -419,6 +422,7 @@ mod tests {
         Release {
             tag_name: format!("v{tag}"),
             draft: false,
+            prerelease: false,
             assets: [MANIFEST.to_owned(), format!("{MANIFEST}.sig"), file]
                 .map(|name| Asset {
                     name,
@@ -452,12 +456,16 @@ mod tests {
         let make = |v| release(v, "macos", "aarch64");
         let mut draft = make("2.1.0");
         draft.draft = true;
+        let mut prerelease = make("2.3.1");
+        prerelease.prerelease = true;
         let mut partial = make("2.2.0");
         partial.assets.remove(0);
         let mut uploading = make("2.3.0");
         uploading.assets[1].state = "open".into();
         let list = vec![
             draft,
+            prerelease,
+            make("2.10.0-rc.1"),
             partial,
             uploading,
             make("1.6.1"),
@@ -466,23 +474,19 @@ mod tests {
             release("2.1.0", "macos", "x86_64"),
         ];
         assert_eq!(latest(list, "macos", "aarch64", "dmg"), None);
-        let list = vec![
-            make("2.10.0-alpha.9"),
-            make("2.10.0-alpha.10"),
-            make("2.10.0-alpha.8"),
-        ];
+        let list = vec![make("2.9.0"), make("2.10.0"), make("2.8.0")];
         assert_eq!(
             latest(list, "macos", "aarch64", "dmg").unwrap().to_string(),
-            "2.10.0-alpha.10"
+            "2.10.0"
         );
     }
 
     // Signed by an ephemeral, test-only key using the release CLI.
     #[test]
     fn signed_manifest_binds_version_platform_and_download() {
-        let key = "RWTVMdXF19ne9IiDrCFNKGblqxNpO6D9J8VmSqJgRayPOInpABrdyYjG";
-        let data=br#"{"channel":"hellomark-preview","version":"2.1.0","packages":{"HelloMark-2.1.0-macos-arm64.dmg":{"size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}}}"#;
-        let sig=b"dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUVk1kWEYxOW5lOU5OeWh0Y2x5OWdoYWl0dXRLQjJXWjM4VjI5ZkphT0tkQWpoeDUvM3piN0g2RVpWcjhJeHFpT3d5anVrSCtWc2E2clNuRGtHTmoyUy9GYTludVZ0bmdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzUyODk3CWZpbGU6cHJldmlldy5qc29uCXZlcnNpb246Mi4xLjAKZjF2emNCZlJCQ3RRQ1FvZnRFOVNpTHRiS3UxRTk2SW5GNDBiYXBWM2RVUkVEZ1kySHFaanVVN0RlSHNPRjNMOUFhOU5sRFNUMXo3dlNvWGdKN2VPQ1E9PQo=";
+        let key = "RWSp//Fs810rv7w2FHgEBb369t7P1JYKn6auB5x2NJn8F1MR4tjEl9TX";
+        let data=br#"{"channel":"hellomark","version":"2.1.0","packages":{"HelloMark-2.1.0-macos-arm64.dmg":{"size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}}}"#;
+        let sig=b"dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcC8vRnM4MTBydnlhVlA1YWNkSDRYSHBtQ0tXQzdhVTNLaFRSR3grK3VOdUkraHhyaXVPU05iRHN2dElic0wxYlRWaW5RaUVnT2I2NkVOcW1OczA0MXgxdE53YWc3ZGdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzY1NTI1CWZpbGU6aGVsbG9tYXJrLmpzb24JdmVyc2lvbjoyLjEuMApJd2hQQmdGNG1saU5kUVdjUS9OR3dNMHpKZU9XQXhxbjJSdHlQb3dRZWZUMHdPUGo4UnJXWnNLTEh3dFFHenZ6NmtkOE1uMUtBVkNGRU5kaW5DbGFEQT09Cg==";
         let version = Version::parse("2.1.0").unwrap();
         let name = package(&version, "macos", "aarch64", "dmg");
         let verify = |k, d: &[u8], v, n| signed_package(k, d, sig, v, n);
@@ -546,7 +550,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires GitHub access or HELLOMARK_RELEASES_FIXTURE"]
-    fn github_preview_channel() {
+    fn github_release_channel() {
         let update = match std::env::var_os("HELLOMARK_RELEASES_FIXTURE") {
             Some(file) => {
                 let releases = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();

@@ -528,8 +528,7 @@ mod tests {
     fn write_copy_only() {
         let raw = "## 我的标题\r\n\r\n|a|b|\r\n|--|--|\r\n|1|2|\r\n";
         let d = doc(raw);
-        let path =
-            std::env::temp_dir().join(format!("hellomark-preview-{}-copy.md", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hellomark-{}-copy.md", std::process::id()));
         d.write_copy(&path).unwrap();
         assert!(doc("changed").write_copy(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), raw.as_bytes());

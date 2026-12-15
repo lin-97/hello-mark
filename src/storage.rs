@@ -18,7 +18,7 @@ pub fn draft_dir() -> Option<PathBuf> {
         return std::env::var_os("HELLOMARK_VERIFY_DRAFTS")
             .map(|p| PathBuf::from(p).join("drafts"));
     }
-    Some(dirs::data_local_dir()?.join("app.hellomd.desktop.preview/drafts"))
+    Some(dirs::data_local_dir()?.join("app.hellomd.desktop/drafts"))
 }
 
 pub fn draft_path(dir: &Path, id: Uuid) -> PathBuf {

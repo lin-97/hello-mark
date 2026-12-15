@@ -6,11 +6,11 @@
 
 Rust と GPUI Kit で開発する、執筆に集中できるネイティブ Markdown エディターです。整形された本文や表のセル、コードブロックを直接編集できます。
 
-**2.0 プレビュー版です。** `dev` では 2.0 のみを開発し、[`main`](https://github.com/lin-97/hello-mark/tree/main) には 1.x を残しています。[1.x 安定版をダウンロード](https://github.com/lin-97/hello-mark/releases/tag/v1.6.1)
+[**HelloMark 2.0.0 をダウンロード**](https://github.com/lin-97/hello-mark/releases/tag/v2.0.0)
 
-## プレビュー版を試す
+## 1.x からの移行
 
-[GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml?query=branch%3Adev) で成功した `dev` の実行を開き、Artifacts からお使いの環境向けのファイルをダウンロードします。展開後、付属の SHA-256 チェックサムでパッケージを検証できます。
+ファイルを保存して 1.x を終了してください。下書き、履歴、設定を引き継ぐには、2.0 をインストールする前にリリースページの `HelloMark-Export-1x` でバックアップを作成し、2.0 の設定から読み込んでください。プレビュー版の下書きは別の場所にあるため、先にファイルとして保存してください。
 
 | 環境 | パッケージ |
 | --- | --- |
@@ -18,7 +18,9 @@ Rust と GPUI Kit で開発する、執筆に集中できるネイティブ Mark
 | Windows x64 | ユーザーごとのインストーラー（EXE）またはポータブル版 ZIP |
 | Linux x64 | DEB、AppImage、tar.gz。glibc 2.39 以上とグラフィカル環境が必要 |
 
-**プレビュー版では文書のコピーでお試しください。** ⌘S（Windows と Linux では Ctrl+S）で上書き保存し、Shift を加えると別名で新規保存できます。他のアプリで変更されたファイルは自動で再読み込みします。未保存の編集がある場合は、タイトルバーから別名で保存できます。
+## 基本操作
+
+⌘S（Windows と Linux では Ctrl+S）で上書き保存し、Shift を加えると別名で新規保存できます。他のアプリで変更されたファイルは自動で再読み込みします。未保存の編集がある場合は、タイトルバーから別名で保存できます。
 
 - 未保存の変更はローカルの下書きに自動保存され、次回起動時に復元されます。閉じるときに下書きを残すか、変更を破棄するか選べます。
 - スクリーンショットや画像ファイルを直接貼り付けられます。初回保存時に文書と同じ場所の `assets/` フォルダに画像を保存し、Markdown から相対パスで参照します。
@@ -42,6 +44,6 @@ cargo test --release --locked --features verify
 python3 scripts/package.py
 ```
 
-出力先は `release/` です。PR と `dev` へのプッシュで 3 環境のビルドと単体テストを実行します。Cargo のバージョンと一致する `v2.*` タグでプレリリースの下書きを作成します。[ショートカット、操作テスト、性能測定（中国語）](docs/verification.md)
+出力先は `release/` です。PR と `dev` へのプッシュで 3 環境のビルドと単体テストを実行します。Cargo のバージョンと一致する `v2.*` タグで正式リリースの下書きを作成します。[ショートカット、操作テスト、性能測定（中国語）](docs/verification.md)
 
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)

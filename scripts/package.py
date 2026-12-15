@@ -1,4 +1,4 @@
-"""Build a native HelloMark preview with the current host's Rust toolchain."""
+"""Build a native HelloMark release with the current host's Rust toolchain."""
 
 import hashlib
 import json
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "release"
-APP = "HelloMark Preview"
+APP = "HelloMark"
 LICENSES = ("LICENSE", "LICENSE-LUCIDE")
 LINUX_LICENSES = (*LICENSES, "vendor/gpui_renderer_wgpu/LICENSE-APACHE")
 
@@ -66,19 +66,21 @@ def macos(binary, archive, version, arch):
     shutil.copy2(ROOT / "assets/HelloMark.icns", resources)
     for name in LICENSES:
         shutil.copy2(ROOT / name, resources)
-    short_version, _, preview = version.partition("-")
-    build = short_version
-    if preview:
-        phase, number = preview.split(".")
-        build = str({"alpha": 0, "beta": 1000, "rc": 2000}[phase] + int(number))
     info = {
-        "CFBundleIdentifier": "app.hellomd.desktop.preview",
+        "CFBundleIdentifier": "app.hellomd.desktop",
         "CFBundleDisplayName": APP,
         "CFBundleName": APP,
         "CFBundleExecutable": APP,
         "CFBundlePackageType": "APPL",
-        "CFBundleShortVersionString": short_version,
-        "CFBundleVersion": build,
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
+        "CFBundleDocumentTypes": [{
+            "CFBundleTypeName": "Markdown",
+            "CFBundleTypeExtensions": ["md", "markdown", "mdown"],
+            "CFBundleTypeMIMETypes": ["text/markdown"],
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Alternate",
+        }],
         "CFBundleIconFile": "HelloMark.icns",
         "NSHighResolutionCapable": True,
     }
@@ -106,7 +108,7 @@ def linux_installers(binary, base, version):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         root = work / "AppDir"
-        name = "hellomark-preview"
+        name = "hellomark"
         exe = root / "usr/bin" / name
         desktop = root / f"usr/share/applications/{name}.desktop"
         icon = root / f"usr/share/icons/hicolor/64x64/apps/{name}.png"
@@ -119,7 +121,7 @@ def linux_installers(binary, base, version):
             shutil.copy2(ROOT / item, docs)
         desktop.write_text(
             f"[Desktop Entry]\nType=Application\nName={APP}\nExec={name} %F\n"
-            f"Icon={name}\nTerminal=false\nCategories=Utility;TextEditor;\n",
+            f"Icon={name}\nTerminal=false\nCategories=Utility;TextEditor;\nMimeType=text/markdown;\n",
             encoding="utf-8",
         )
         run("desktop-file-validate", desktop)
@@ -131,7 +133,7 @@ def linux_installers(binary, base, version):
             "Maintainer: HelloMark <lin-97@users.noreply.github.com>\n"
             "Depends: libc6 (>= 2.39), libgcc-s1, libssl3t64, libxcb1, libxkbcommon0, "
             "libxkbcommon-x11-0, libvulkan1, libegl1, libfontconfig1\n"
-            "Description: Native Markdown editor (HelloMark Preview)\n",
+            "Description: Native Markdown editor (HelloMark)\n",
             encoding="utf-8",
         )
         deb = Path(f"{base}.deb")
@@ -175,6 +177,8 @@ def main():
     ))
     package = project["packages"][0]
     version = package["version"]
+    if "-" in version or "+" in version:
+        sys.exit("Stable packages require a release version")
     if os.getenv("GITHUB_REF_TYPE") == "tag" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
         sys.exit(f"Expected a tag matching Cargo.toml (v{version})")
     run("cargo", "build", "--release", "--locked")
