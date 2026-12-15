@@ -3,13 +3,13 @@ use gpui::*;
 use std::ops::Range;
 
 #[cfg(target_os = "macos")]
-pub fn request_input_frame(window: &Window) {
+pub fn begin_input_frame(window: &Window) {
     unsafe extern "C" {
-        fn hm_request_input_frame();
+        fn hm_begin_input_frame();
     }
     if window.is_window_active() {
         // SAFETY: GPUI delivers editing events on the AppKit main thread.
-        unsafe { hm_request_input_frame() };
+        unsafe { hm_begin_input_frame() };
     }
 }
 
@@ -128,7 +128,7 @@ impl EntityInputHandler for Editor {
         }
         self.changed(window, cx);
         #[cfg(target_os = "macos")]
-        request_input_frame(window);
+        begin_input_frame(window);
     }
     fn replace_and_mark_text_in_range(
         &mut self,
@@ -161,7 +161,7 @@ impl EntityInputHandler for Editor {
         }
         self.changed(window, cx);
         #[cfg(target_os = "macos")]
-        request_input_frame(window);
+        begin_input_frame(window);
     }
     fn bounds_for_range(
         &mut self,

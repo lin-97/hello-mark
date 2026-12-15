@@ -613,7 +613,7 @@ impl Editor {
         self.changed(window, cx);
         #[cfg(target_os = "macos")]
         if matches!(action, EraseLeft | EraseRight | Newline) {
-            input::request_input_frame(window);
+            input::begin_input_frame(window);
         }
     }
 

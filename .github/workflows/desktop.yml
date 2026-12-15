@@ -57,6 +57,12 @@ jobs:
       - name: 检查编辑器与验证代码
         if: runner.os == 'Linux'
         run: cargo clippy --release --locked --all-targets --features verify --no-deps -- -D warnings
+      - name: 验证 macOS 输入帧与滚动同步恢复
+        if: runner.os == 'macOS'
+        run: |
+          clang -fobjc-arc -O2 -framework AppKit -framework QuartzCore -framework Metal \
+            scripts/check_input_macos.m src/input_macos.m -o "$RUNNER_TEMP/check-input"
+          "$RUNNER_TEMP/check-input"
       - name: 运行 Rust 单元测试
         run: cargo test --release --locked --features verify
       - name: 验证编辑、草稿恢复、文件打开和进程内存
