@@ -20,7 +20,7 @@ pub fn canonical(name: &str) -> &str {
     }
 }
 
-const TOKENS: [&str; 12] = [
+pub(crate) const TOKENS: [&str; 12] = [
     "keyword",
     "string",
     "number",

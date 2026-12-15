@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-alpha.4"
+version = "2.0.0-alpha.5"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -9,15 +9,17 @@ license = "MIT"
 verify = []
 
 [dependencies]
+base64 = "0.23"
 blake3 = "1.8"
 dirs = "6"
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["tiff", "bmp", "png"] }
 memchr = "2"
 percent-encoding = "2"
 tempfile = "3"
 uuid = { version = "1", features = ["v4", "serde"] }
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "x11"] }
-pulldown-cmark = { version = "0.13", default-features = false }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+pulldown-cmark-escape = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ropey = "1.6"
@@ -28,6 +30,12 @@ tree-sitter-rust = "0.24"
 tree-sitter-python = "0.25"
 tree-sitter-json = "0.24"
 unicode-segmentation = "1.12"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+futures-channel = "0.3"
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"

@@ -20,7 +20,7 @@ pub fn base(path: Option<&Path>, id: Uuid, drafts: Option<&Path>) -> Option<Path
     }
 }
 
-fn local_path(url: &str) -> Option<PathBuf> {
+pub(crate) fn local_path(url: &str) -> Option<PathBuf> {
     let path = url.split(['?', '#']).next()?;
     if path.is_empty()
         || path.starts_with("//")

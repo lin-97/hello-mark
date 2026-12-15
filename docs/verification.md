@@ -1,4 +1,4 @@
-# HelloMark 2.0 Preview · alpha.4
+# HelloMark 2.0 Preview · alpha.5
 
 Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silicon Mac。启动时优先恢复草稿，无草稿时打开空白文档。默认显示文件栏和大纲。左下角保留显示设置和主题两个入口。
 
@@ -22,6 +22,14 @@ Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silico
 - **表格**　⌘⌥T 插入表格。直接点击单元格编辑，Tab 和 Shift Tab 前后移动，Enter 跳到下一行，末行可追加。右键插入或删除行列、设置对齐。支持粘贴以制表符分列的多行数据，按需扩展表格，一次撤销。
 - **代码块**　⌘⌥C 将选中行包进代码块，保留原文。聚焦后点块右上角的语言名，可切换语言或复制代码。⌘Enter 在块后换行。
 
+## 打印与导出
+
+从「文件」菜单或右上角的「更多」进入。导出使用当前编辑内容，包含尚未保存的修改。请选择尚未使用的目标文件名。
+
+- ⌘⇧E 导出独立 HTML。支持表格、任务、脚注、行内格式、代码高亮和单独成段的 `[TOC]`。原始 HTML 作为文本呈现。样式和图片随文件保存，可离线打开。
+- 文档目录及子目录中的相对路径图片、未命名草稿中的粘贴图片和支持的内嵌位图会随文导出。网络图片及目录外的图片保留替代文字，不会加载远程资源。引用的本地图片缺失时会提示。
+- ⌘P 打印，⌘⇧P 导出 PDF。macOS 使用系统打印面板，导出 PDF 时直接保存为 A4。Windows 和 Linux 通过系统默认 HTML 应用打开临时预览页，使用浏览器打印或选择 PDF 打印机。
+
 ## 构建与验证
 
 在仓库根目录执行，使用 Rust stable、Xcode Command Line Tools 和 Python 3.10 以上版本。以下为 macOS 命令。
@@ -39,6 +47,9 @@ export HELLOMARK_VERIFY_DRAFTS="$(mktemp -d)"
 target/release/hellomark-preview
 target/release/hellomark-preview
 unset HELLOMARK_VERIFY_DRAFTS
+output_dir="$(mktemp -d)"
+HELLOMARK_VERIFY_OUTPUT="$output_dir" target/release/hellomark-preview
+swift scripts/check-pdf.swift "$output_dir/report.pdf"
 HELLOMARK_TIMED=navigation target/release/hellomark-preview
 HELLOMARK_TIMED=outline target/release/hellomark-preview
 HELLOMARK_TIMED=1 target/release/hellomark-preview
@@ -47,6 +58,12 @@ python3 scripts/package.py
 ```
 
 核对输入预算时独立启动默认宽度的验证程序三次。验证功能需显式启用 `verify`，样本只生成在 `target` 下。`outline` 使用隐藏窗口测量跳转一秒后的布局。`1` 在前台窗口检查跳转和滚动，运行约 4 分钟，期间请勿操作测试窗口。打包脚本不启用验证功能，在 `release/` 下生成应用、ZIP 和 SHA-256 校验值。macOS 使用本地临时签名，未经 Apple 公证。
+
+## alpha.5 打印与导出
+
+- `HELLOMARK_VERIFY_OUTPUT` 指向空的临时目录。以 160 段合成中文和最后一处未保存的编辑生成独立 HTML，在 macOS 额外生成 PDF。不会向打印机提交作业。
+- 本机 Apple Silicon 验证生成 8 页 A4，PDFKit 逐段检查 160 段正文各出现一次，表格、代码、文末标记可提取。人工检查首屏内嵌图片和高亮。macOS 打印字体优先使用冬青黑体，以减少提取中文时同形部首替换汉字的情况。
+- 实体打印、Windows 和 Linux 的系统预览与 PDF 输出仍待实机验证。
 
 ## alpha.4 文件与导航
 
@@ -86,4 +103,4 @@ Apple M5，macOS 27.0.1，2 倍缩放，发行构建。原生窗口以 GPUI 分�
 
 - Ropey 保存原文和历史快照。UTF-8 BOM 独立保留，插入时按附近的换行格式写入。普通输入重排当前行。结构变更从相关块边界解析到可复用的后文，并重建估计高度。撤销和重做仍重建结构索引。350 次连续编辑逐次与全量解析核对。
 - pulldown-cmark 提供行内源码映射。长文按可见行排版，Tree-sitter 在可见代码行着色。跨行语法、复杂嵌套和完整 Markdown 扩展仍需补齐。
-- 尚未迁移 1.x 本地数据、打印导出和在线更新。真实中文输入法候选窗口、屏幕呈现延迟、120 Hz、Windows 和 Linux 图形界面仍待实测。
+- 尚未迁移 1.x 本地数据和在线更新。真实中文输入法候选窗口、屏幕呈现延迟、120 Hz、Windows 和 Linux 图形界面仍待实测。

@@ -197,6 +197,9 @@ impl Editor {
                             if star { "取消收藏" } else { "添加收藏" },
                             Command::ToggleStar,
                         ),
+                        ("导出 HTML…", Command::ExportHtml),
+                        ("导出 PDF…", Command::ExportPdf),
+                        ("打印…", Command::PrintFile),
                         ("关闭文档", Command::CloseFile),
                     ]
                     .into_iter()
