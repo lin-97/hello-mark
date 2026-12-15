@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,28 @@ def check(name, marker, **options):
         sys.exit(f"Missing completion marker for {name}")
 
 
+def export_document():
+    with tempfile.TemporaryDirectory(prefix="hellomark-export-") as tmp:
+        output = Path(tmp)
+        check("export", "PASS standalone HTML", HELLOMARK_VERIFY_OUTPUT=tmp)
+        html, pdf = output / "report.html", output / "report.pdf"
+        shutil.copy2(html, REPORT)
+        if sys.platform == "darwin":
+            subprocess.run(["swift", "scripts/check-pdf.swift", pdf], cwd=ROOT, check=True)
+        elif os.getenv("GITHUB_ACTIONS"):
+            # Exercise print CSS with the runner's browser without submitting a physical print job.
+            browser = (Path(os.environ["ProgramFiles"]) / "Google/Chrome/Application/chrome.exe"
+                       if os.name == "nt" else "google-chrome")
+            subprocess.run([browser, "--headless", "--no-pdf-header-footer",
+                            f"--user-data-dir={output / 'profile'}", f"--print-to-pdf={pdf}",
+                            html.as_uri()], check=True, timeout=60)
+        else:
+            return
+        if not pdf.read_bytes().startswith(b"%PDF-"):
+            sys.exit("Invalid PDF output")
+        shutil.copy2(pdf, REPORT)
+
+
 if __name__ == "__main__":
     REPORT.mkdir(exist_ok=True, parents=True)
     subprocess.run([sys.executable, "scripts/measure.py", "--memory",
@@ -37,3 +60,4 @@ if __name__ == "__main__":
         check("paste", "PASS image paste", HELLOMARK_VERIFY_DRAFTS=drafts)
         check("restart", "PASS real process restart", HELLOMARK_VERIFY_DRAFTS=drafts)
     check("navigation", "PASS query replacement", HELLOMARK_TIMED="navigation")
+    export_document()
