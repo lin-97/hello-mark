@@ -96,8 +96,7 @@ fn quad(pixels: &mut Pixmap, q: &gpui::Quad) {
     }
 }
 
-// Glyphs and toolbar SVGs are already rasterized at device scale. Blend their
-// coverage directly into the visible rows without a window-sized mask per glyph.
+// Glyphs at device scale can blend directly into visible rows.
 fn glyph(
     pixels: &mut Pixmap,
     bounds: BoxPx,
@@ -147,32 +146,79 @@ fn glyph(
     }
 }
 
-fn image(pixels: &mut Pixmap, sprite: &gpui::PolychromeSprite, bytes: &[u8]) {
-    let size = sprite.tile.bounds.size;
+fn monochrome(pixels: &mut Pixmap, s: &gpui::MonochromeSprite, bytes: &[u8]) {
+    let size = s.tile.bounds.size;
+    if s.transformation == gpui::TransformationMatrix::unit()
+        && s.bounds.size.width.0 == size.width.0 as f32
+        && s.bounds.size.height.0 == size.height.0 as f32
+    {
+        glyph(
+            pixels,
+            s.bounds,
+            s.content_mask.bounds,
+            s.tile,
+            bytes,
+            s.color,
+        );
+        return;
+    }
+    // SVGs are supersampled. Their atlas dimensions are larger than their layout box.
+    let c = bgra(s.color).map(u32::from);
+    let mut tinted = Vec::with_capacity(bytes.len() * 4);
+    for &coverage in bytes {
+        let a = (coverage as u32 * c[3] + 127) / 255;
+        for channel in &c[..3] {
+            tinted.push(((*channel * a + 127) / 255) as u8);
+        }
+        tinted.push(a as u8);
+    }
+    image(
+        pixels,
+        s.bounds,
+        s.content_mask.bounds,
+        s.tile,
+        &tinted,
+        1.,
+        s.transformation,
+    );
+}
+
+fn image(
+    pixels: &mut Pixmap,
+    bounds: BoxPx,
+    clip: BoxPx,
+    tile: AtlasTile,
+    bytes: &[u8],
+    opacity: f32,
+    matrix: gpui::TransformationMatrix,
+) {
+    let size = tile.bounds.size;
     let Some(src) = PixmapRef::from_bytes(bytes, size.width.0 as u32, size.height.0 as u32) else {
         return;
     };
-    let Some(dest) = rect(sprite.bounds) else {
+    let Some(dest) = rect(bounds) else {
         return;
     };
-    let Some(visible) = rect(sprite.content_mask.bounds).and_then(|clip| dest.intersect(&clip))
-    else {
+    let [[xx, xy], [yx, yy]] = matrix.rotation_scale;
+    let [tx, ty] = matrix.translation;
+    let affine = Transform::from_row(xx, yx, xy, yy, tx, ty);
+    let Some(visible) = rect(clip).and_then(|clip| dest.transform(affine)?.intersect(&clip)) else {
         return;
     };
-    let transform = Transform::from_row(
+    let transform = affine.pre_concat(Transform::from_row(
         dest.width() / src.width() as f32,
         0.,
         0.,
         dest.height() / src.height() as f32,
         dest.left(),
         dest.top(),
-    );
+    ));
     let paint = Paint {
         shader: Pattern::new(
             src,
             SpreadMode::Pad,
             FilterQuality::Bilinear,
-            sprite.opacity,
+            opacity,
             transform,
         ),
         ..Paint::default()
@@ -219,14 +265,7 @@ pub(super) fn scene(pixels: &mut Pixmap, atlas: &Atlas, scene: &Scene) {
             PrimitiveBatch::MonochromeSprites { texture_id, range } => {
                 if let Some(bytes) = tiles.get(&texture_id) {
                     for s in &scene.monochrome_sprites[range] {
-                        glyph(
-                            pixels,
-                            s.bounds,
-                            s.content_mask.bounds,
-                            s.tile,
-                            bytes,
-                            s.color,
-                        );
+                        monochrome(pixels, s, bytes);
                     }
                 }
             }
@@ -247,7 +286,15 @@ pub(super) fn scene(pixels: &mut Pixmap, atlas: &Atlas, scene: &Scene) {
             PrimitiveBatch::PolychromeSprites { texture_id, range } => {
                 if let Some(bytes) = tiles.get(&texture_id) {
                     for s in &scene.polychrome_sprites[range] {
-                        image(pixels, s, bytes);
+                        image(
+                            pixels,
+                            s.bounds,
+                            s.content_mask.bounds,
+                            s.tile,
+                            bytes,
+                            s.opacity,
+                            gpui::TransformationMatrix::unit(),
+                        );
                     }
                 }
             }
