@@ -22,6 +22,7 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 
 - Unsaved changes are backed up locally and restored on startup. When closing, you can keep the draft or discard your changes.
 - Paste screenshots or image files directly. On first save, HelloMark places the images in an adjacent `assets/` folder and uses relative paths in Markdown.
+- Use ⌘⇧F to search a folder and jump to a match. Navigate back and forward with ⌘[ and ⌘] without losing your scroll position, selection or undo history.
 - Open or drop a Markdown file. Formatted and source views share an undo history.
 - Edit cells directly, use the context menu to adjust rows, columns or alignment, and press Tab to move to the next cell.
 - Click task checkboxes and change the language of the focused code block. Leaving focus mode restores the previous sidebar layout.

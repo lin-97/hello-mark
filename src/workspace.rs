@@ -1,12 +1,15 @@
 use crate::{
     Command, Editor, Theme,
     document::{Document, Selection},
+    search,
 };
 use gpui::*;
 use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
 };
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -49,7 +52,7 @@ impl Preferences {
 #[derive(Default)]
 pub struct Workspace {
     pub folder: Option<PathBuf>,
-    pub paths: Vec<PathBuf>,
+    pub paths: Arc<Vec<PathBuf>>,
     pub tree: Vec<(PathBuf, bool, usize)>,
     pub expanded: HashSet<PathBuf>,
     pub history: Vec<usize>,
@@ -92,11 +95,35 @@ fn scan(root: &Path, files: &mut Vec<PathBuf>) {
 }
 
 impl Workspace {
+    // History stores tab indices. Closing a tab shifts every tab after it.
+    pub fn remove_tab(&mut self, closed: usize, remaining: usize) -> usize {
+        let mut history = vec![];
+        let mut position = 0;
+        for (i, &tab) in self.history.iter().enumerate() {
+            if tab == closed {
+                continue;
+            }
+            let tab = if tab > closed { tab - 1 } else { tab };
+            if history.last() != Some(&tab) {
+                history.push(tab);
+            }
+            if i < self.position {
+                position = history.len() - 1;
+            }
+        }
+        if history.is_empty() {
+            history.push(closed.min(remaining - 1));
+        }
+        self.history = history;
+        self.position = position;
+        self.history[position]
+    }
+
     pub fn refresh(&mut self) {
         self.tree.clear();
         let Some(root) = &self.folder else { return };
         let mut seen = HashSet::new();
-        for path in &self.paths {
+        for path in self.paths.iter() {
             let mut prefix = root.clone();
             for (depth, part) in path.strip_prefix(root).unwrap().iter().enumerate() {
                 prefix.push(part);
@@ -113,7 +140,7 @@ impl Workspace {
     pub fn folder(&mut self, root: PathBuf, mut paths: Vec<PathBuf>) {
         paths.sort();
         self.folder = Some(root);
-        self.paths = paths;
+        self.paths = Arc::new(paths);
         self.expanded.clear();
         self.refresh()
     }
@@ -124,7 +151,12 @@ pub enum Target {
     Tab(usize),
     File(PathBuf),
     Heading(usize),
-    Match(Option<PathBuf>, usize),
+    Match {
+        path: Option<PathBuf>,
+        row: usize,
+        column: usize,
+        highlight: std::ops::Range<usize>,
+    },
 }
 #[derive(Clone)]
 pub struct Hit {
@@ -140,32 +172,18 @@ pub struct Finder {
     pub selected: usize,
     pub scroll: UniformListScrollHandle,
     pub bounds: Bounds<Pixels>,
-    pub busy: bool,
+    pub pending: Option<Task<()>>,
+    accept_first: bool,
 }
 impl Finder {
     pub fn title(&self) -> &'static str {
         match self.mode {
             Command::Find => "在当前文档中查找",
-            Command::SearchFolder => "全文搜索，按回车搜索文件夹",
+            Command::SearchFolder => "在文件夹中搜索",
             Command::Headings => "定位标题",
             Command::Favorites => "收藏",
             Command::Recents => "最近打开",
             _ => "快速打开",
-        }
-    }
-}
-
-fn find_hits(raw: &str, q: &str, path: Option<&Path>, hits: &mut Vec<Hit>) {
-    for (row, line) in raw.lines().enumerate() {
-        if hits.len() >= 100 {
-            break;
-        }
-        if line.contains(q) {
-            hits.push(Hit {
-                title: line.trim().chars().take(110).collect(),
-                detail: format!("{}  L{}", path.map_or_else(String::new, name), row + 1),
-                target: Target::Match(path.map(Path::to_owned), row),
-            });
         }
     }
 }
@@ -178,13 +196,15 @@ impl Editor {
             ws.history.push(index);
             ws.position = ws.history.len() - 1;
         }
-        self.switch(index);
+        if index != self.active {
+            self.switch(index);
+        }
         if let Some(path) = self.doc().path.clone() {
             self.prefs.visit(path)
         }
     }
 
-    pub fn choose_folder(&self, w: &Window, cx: &mut Context<Self>) {
+    pub fn choose_folder(&self, action: Command, w: &Window, cx: &mut Context<Self>) {
         let answer = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -203,8 +223,11 @@ impl Editor {
                     (root, files)
                 })
                 .await;
-            let _ = view.update(cx, |this, cx| {
+            let _ = view.update_in(cx, |this, w, cx| {
                 this.workspace.folder(root, files);
+                if action == Command::SearchFolder {
+                    this.show_finder(action, w, cx);
+                }
                 cx.notify()
             });
         })
@@ -222,7 +245,7 @@ impl Editor {
         }
         self.changed(w, cx);
     }
-    pub fn show_finder(&mut self, mode: Command) {
+    pub fn show_finder(&mut self, mode: Command, w: &Window, cx: &mut Context<Self>) {
         let mut query = Document::new(String::new(), None, "");
         query.source_mode = true;
         self.finder = Some(Finder {
@@ -232,17 +255,20 @@ impl Editor {
             selected: 0,
             scroll: UniformListScrollHandle::new(),
             bounds: Bounds::default(),
-            busy: false,
+            pending: None,
+            accept_first: false,
         });
-        self.refresh_hits();
+        self.refresh_hits(w, cx);
     }
-    pub fn refresh_hits(&mut self) {
+    pub fn refresh_hits(&mut self, w: &Window, cx: &mut Context<Self>) {
         let Some(f) = &mut self.finder else { return };
         let q = f.query.text.to_string();
         let lower = q.to_lowercase();
         f.selected = 0;
         f.scroll = UniformListScrollHandle::new();
-        f.busy = false;
+        // Dropping the task cancels both the debounce and pending results.
+        f.pending = None;
+        f.accept_first = false;
         let hits = &mut f.hits;
         hits.clear();
         match f.mode {
@@ -260,17 +286,55 @@ impl Editor {
                         }),
                 );
             }
-            Command::Find => {
-                if !q.is_empty() {
-                    find_hits(&self.docs[self.active].text.to_string(), &q, None, hits)
+            Command::Find | Command::SearchFolder => {
+                if q.is_empty() || f.query.marked.is_some() {
+                    return;
                 }
+                let doc = &self.docs[self.active];
+                if f.mode == Command::Find && doc.text.len_bytes() <= 64 * 1024 {
+                    search::in_document(&doc.text, &q, None, hits);
+                    return;
+                }
+                let folder = (f.mode == Command::SearchFolder).then(|| search::FolderSearch {
+                    paths: self.workspace.paths.clone(),
+                    open: self
+                        .docs
+                        .iter()
+                        .filter_map(|d| Some((d.path.clone()?, d.text.clone())))
+                        .collect(),
+                });
+                let text = doc.text.clone();
+                f.pending = Some(cx.spawn_in(w, async move |view, cx| {
+                    let executor = cx.background_executor();
+                    let hits = if let Some(folder) = folder {
+                        executor.timer(Duration::from_millis(160)).await;
+                        folder.run(q, executor).await
+                    } else {
+                        executor
+                            .spawn(async move {
+                                let mut hits = vec![];
+                                search::in_document(&text, &q, None, &mut hits);
+                                hits
+                            })
+                            .await
+                    };
+                    let _ = view.update_in(cx, |editor, w, cx| {
+                        let Some(f) = &mut editor.finder else { return };
+                        f.pending = None;
+                        f.hits = hits;
+                        if f.accept_first && !f.hits.is_empty() {
+                            editor.choose_hit(0, w, cx);
+                        } else {
+                            cx.notify();
+                        }
+                    });
+                }));
             }
-            Command::SearchFolder => {}
             mode => {
                 let paths = match mode {
                     Command::Favorites => &self.prefs.favorites,
                     Command::Recents => &self.prefs.recent,
-                    _ => &self.workspace.paths,
+                    _ => self.workspace.paths.as_ref(),
                 };
                 if mode == Command::Quick {
                     hits.extend(
@@ -320,7 +384,9 @@ impl Editor {
                 let index = self.doc().index.headings.partition_point(|h| h.0 < row);
                 self.outline.scroll_to_item(index, ScrollStrategy::Center);
             }
-            Target::Match(path, row) => {
+            Target::Match {
+                path, row, column, ..
+            } => {
                 if let Some(path) = path {
                     self.open_file(path.clone(), w, cx);
                     if self.doc().path.as_ref() != Some(&path) {
@@ -328,14 +394,23 @@ impl Editor {
                     }
                 }
                 if row < self.doc().index.rows.len()
-                    && let Some(at) = self.doc().raw(row).find(&q)
+                    && self
+                        .doc()
+                        .raw(row)
+                        .get(column..)
+                        .is_some_and(|s| s.starts_with(&q))
                 {
-                    self.jump(row);
-                    let start = self.doc().base(row) + at;
-                    self.docs[self.active].selection = Selection {
-                        anchor: start,
-                        head: start + q.len(),
-                    };
+                    let start = self.doc().base(row) + column;
+                    let doc = &mut self.docs[self.active];
+                    doc.navigate(start, false);
+                    doc.navigate(start + q.len(), true);
+                    self.page.jump = None;
+                    self.page.reveal = true;
+                    let section = doc.index.headings.partition_point(|h| h.0 <= row);
+                    if section > 0 {
+                        self.outline
+                            .scroll_to_item(section - 1, ScrollStrategy::Center);
+                    }
                 }
             }
         }
@@ -356,40 +431,7 @@ impl Editor {
                 f.selected = next.min(f.hits.len().saturating_sub(1));
                 f.scroll.scroll_to_item(f.selected, ScrollStrategy::Center);
             }
-            Newline if f.mode == SearchFolder && f.hits.is_empty() => {
-                let q = input.text.to_string();
-                if q.is_empty() || f.busy {
-                    return;
-                }
-                f.busy = true;
-                let paths = self.workspace.paths.clone();
-                let task = cx.background_spawn(async move {
-                    let mut hits = vec![];
-                    for path in paths {
-                        if let Ok(raw) = fs::read_to_string(&path) {
-                            find_hits(&raw, &q, Some(&path), &mut hits)
-                        }
-                        if hits.len() >= 100 {
-                            break;
-                        }
-                    }
-                    (q, hits)
-                });
-                cx.spawn(async move |view, cx| {
-                    let (q, hits) = task.await;
-                    let _ = view.update(cx, |this, cx| {
-                        if let Some(f) = &mut this.finder
-                            && f.mode == SearchFolder
-                            && f.query.text == q.as_str()
-                        {
-                            f.hits = hits;
-                            f.busy = false;
-                            cx.notify()
-                        }
-                    });
-                })
-                .detach()
-            }
+            Newline if f.pending.is_some() => f.accept_first = true,
             Newline => {
                 let i = f.selected;
                 self.choose_hit(i, w, cx)
@@ -403,12 +445,12 @@ impl Editor {
             GoLeft | GoRight => input.navigate(input.neighbor(action == GoRight), false),
             EraseLeft | EraseRight => {
                 input.erase(action == EraseRight);
-                self.refresh_hits()
+                self.refresh_hits(w, cx)
             }
             PasteText => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
                     input.replace(input.selection.range(), text.lines().next().unwrap_or(""));
-                    self.refresh_hits()
+                    self.refresh_hits(w, cx)
                 }
             }
             _ => {}
@@ -419,7 +461,7 @@ impl Editor {
 
 #[cfg(test)]
 mod tests {
-    use super::{Workspace, find_hits};
+    use super::Workspace;
     #[test]
     fn tree_respects_expansion() {
         let mut ws = Workspace::default();
@@ -438,9 +480,17 @@ mod tests {
         assert_eq!(ws.tree[1].2, 1);
     }
     #[test]
-    fn search_has_a_limit() {
-        let mut hits = vec![];
-        find_hits(&"测试文件内容\n".repeat(120), "文件", None, &mut hits);
-        assert_eq!(hits.len(), 100);
+    fn closing_a_document_preserves_back_and_forward_navigation() {
+        let mut ws = Workspace {
+            history: vec![0, 1, 2, 1, 3],
+            position: 3,
+            ..Workspace::default()
+        };
+        assert_eq!(ws.remove_tab(1, 3), 1);
+        assert_eq!(ws.history, vec![0, 1, 2]);
+        assert_eq!(ws.position, 1);
+        assert_eq!(ws.remove_tab(1, 2), 0);
+        assert_eq!(ws.history, vec![0, 1]);
+        assert_eq!(ws.position, 0);
     }
 }

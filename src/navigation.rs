@@ -2,7 +2,7 @@ use crate::{
     Command, Editor, Popup, Theme,
     layout::Palette,
     ui::{button, caption, dragbar, icon},
-    workspace::name,
+    workspace::{Target, name},
 };
 use gpui::{prelude::*, *};
 
@@ -426,6 +426,17 @@ impl Editor {
                 range
                     .map(|i| {
                         let hit = &f.hits[i];
+                        let mut title = StyledText::new(hit.title.clone());
+                        if let Target::Match { highlight, .. } = &hit.target {
+                            title = title.with_highlights([(
+                                highlight.clone(),
+                                HighlightStyle {
+                                    font_weight: Some(FontWeight::BOLD),
+                                    color: Some(p.ink()),
+                                    ..Default::default()
+                                },
+                            )]);
+                        }
                         div()
                             .id(("result", i))
                             .h(px(36.))
@@ -442,7 +453,7 @@ impl Editor {
                                     .mr(px(12.))
                                     .truncate()
                                     .text_size(px(14.))
-                                    .child(hit.title.clone()),
+                                    .child(title),
                             )
                             .child(
                                 div()
@@ -519,11 +530,11 @@ impl Editor {
                         .py(px(9.))
                         .text_size(px(13.))
                         .text_color(p.muted())
-                        .child(if f.busy {
+                        .child(if f.pending.is_some() {
                             "搜索中…"
-                        } else if f.mode == Command::SearchFolder {
-                            "回车搜索已保存的 Markdown 文档"
-                        } else if f.mode == Command::Find && f.query.text.len_bytes() == 0 {
+                        } else if matches!(f.mode, Command::Find | Command::SearchFolder)
+                            && (f.query.text.len_bytes() == 0 || f.query.marked.is_some())
+                        {
                             "输入文字查找"
                         } else {
                             "没有匹配项"

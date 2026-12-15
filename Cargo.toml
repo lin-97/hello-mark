@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-alpha.3"
+version = "2.0.0-alpha.4"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -12,6 +12,7 @@ verify = []
 blake3 = "1.8"
 dirs = "6"
 image = { version = "0.25", default-features = false }
+memchr = "2"
 percent-encoding = "2"
 tempfile = "3"
 uuid = { version = "1", features = ["v4", "serde"] }

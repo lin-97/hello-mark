@@ -16,6 +16,7 @@ mod layout;
 mod markdown;
 mod navigation;
 mod pictures;
+mod search;
 mod storage;
 mod table;
 mod ui;
@@ -253,6 +254,13 @@ impl Editor {
         self.active = index;
         self.page = Page::default();
         self.outline = UniformListScrollHandle::new();
+        if let Some((row, _)) = self.doc().scroll_anchor {
+            let section = self.doc().index.headings.partition_point(|h| h.0 <= row);
+            if section > 0 {
+                self.outline
+                    .scroll_to_item(section - 1, ScrollStrategy::Center);
+            }
+        }
         self.dragging = false;
         self.popup = None;
     }
@@ -279,6 +287,7 @@ impl Editor {
             && self.doc().text.len_bytes() == 0
         {
             self.docs[0] = doc;
+            self.switch(0);
         } else {
             self.docs.push(doc)
         }
@@ -322,9 +331,8 @@ impl Editor {
             return;
         }
         self.docs.remove(self.active);
-        self.switch(self.active.min(self.docs.len() - 1));
-        self.workspace.history = vec![self.active];
-        self.workspace.position = 0;
+        let next = self.workspace.remove_tab(self.active, self.docs.len());
+        self.switch(next);
         cx.notify();
     }
     fn jump(&mut self, row: usize) {
@@ -453,15 +461,15 @@ impl Editor {
                 self.save_file(self.doc().id, action == SaveAs, None, window, cx);
                 return;
             }
-            Quick | Find | Recents | Favorites | Headings => self.show_finder(action),
+            Quick | Find | Recents | Favorites | Headings => self.show_finder(action, window, cx),
             SearchFolder => {
                 if self.workspace.folder.is_some() {
-                    self.show_finder(action)
+                    self.show_finder(action, window, cx)
                 } else {
-                    self.choose_folder(window, cx)
+                    self.choose_folder(action, window, cx)
                 }
             }
-            OpenFolder => self.choose_folder(window, cx),
+            OpenFolder => self.choose_folder(action, window, cx),
             ToggleStar => {
                 if let Some(path) = d.path.clone() {
                     let stars = &mut self.prefs.favorites;
@@ -484,7 +492,9 @@ impl Editor {
                     ws.position = (ws.position + 1).min(ws.history.len() - 1)
                 }
                 let i = ws.history[ws.position];
-                self.switch(i);
+                if i != self.active {
+                    self.switch(i);
+                }
             }
             ToggleSidebar => self.sidebar = !self.sidebar,
             ToggleOutline => self.show_outline = !self.show_outline,
@@ -701,8 +711,10 @@ fn main() {
             .unwrap_or(width);
         let isolated = cfg!(feature = "verify")
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
-            && (std::env::var("HELLOMARK_TIMED").as_deref() == Ok("outline")
-                || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some());
+            && (matches!(
+                std::env::var("HELLOMARK_TIMED").as_deref(),
+                Ok("outline" | "navigation")
+            ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
             900.
         } else {
@@ -743,6 +755,8 @@ fn main() {
                     let handle = view.clone();
                     if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_DRAFTS") {
                         verify::files(PathBuf::from(root), handle, w, cx)
+                    } else if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("navigation") {
+                        verify::navigation(handle, w, cx);
                     } else if isolated {
                         verify::timed(PathBuf::from(dir), handle, w, cx, true);
                     } else {

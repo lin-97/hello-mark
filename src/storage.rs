@@ -33,6 +33,7 @@ struct Header {
     revision: Option<String>,
     selection: Selection,
     scroll: f32,
+    scroll_anchor: Option<(usize, f32)>,
     source_mode: bool,
 }
 
@@ -56,6 +57,7 @@ impl From<&Document> for FileSnapshot {
                 selection: doc.selection,
                 source_mode: doc.source_mode,
                 scroll: doc.scroll,
+                scroll_anchor: doc.scroll_anchor,
             },
             version: doc.version,
             text: doc.text.clone(),
@@ -199,6 +201,7 @@ fn read_draft(path: &Path) -> io::Result<Document> {
         .map_err(io::Error::other)?;
     doc.source_mode = meta.source_mode;
     doc.scroll = meta.scroll;
+    doc.scroll_anchor = meta.scroll_anchor;
     let body = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     if body.is_char_boundary(meta.selection.head) && body.is_char_boundary(meta.selection.anchor) {
         doc.selection = meta.selection;
@@ -293,6 +296,7 @@ mod tests {
         let text = "中文😊abc\r\n".repeat(700_000);
         doc.replace(doc.base(1)..doc.base(1), &text);
         doc.scroll = 324.;
+        doc.scroll_anchor = Some((10, 4.));
         doc.source_mode = true;
         FileSnapshot::from(&doc)
             .stage(dir.path())
@@ -313,6 +317,7 @@ mod tests {
         assert!(d.dirty() && d.source_mode && d.bom);
         assert_eq!(d.text, doc.text);
         assert_eq!(d.scroll, 324.);
+        assert_eq!(d.scroll_anchor, doc.scroll_anchor);
         assert_eq!(d.selection, doc.selection);
         assert!(FileSnapshot::from(d).save(&path).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "已在另一程序修改");

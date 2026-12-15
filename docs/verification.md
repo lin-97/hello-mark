@@ -1,4 +1,4 @@
-# HelloMark 2.0 Preview · alpha.3
+# HelloMark 2.0 Preview · alpha.4
 
 Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silicon Mac。启动时优先恢复草稿，无草稿时打开空白文档。默认显示文件栏和大纲。左下角保留显示设置和主题两个入口。
 
@@ -14,7 +14,8 @@ Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silico
 
 ## 编辑
 
-- **文件与定位**　⌘O 打开文件，⌘⇧O 打开文件夹，也可以把 Markdown 文件拖入窗口。⌘K 快速打开，⌘F 查找，⌘⇧K 定位标题，⌘⇧F 搜索已保存的工作区文件，按回车扫描，最多返回 100 条匹配行。
+- **文件与定位**　⌘O 打开文件，⌘⇧O 打开文件夹，也可以把 Markdown 文件拖入窗口。⌘K 快速打开，⌘⇧K 定位标题，⌘[ 后退，⌘] 前进。关闭文档保留其他文档的导航历史。
+- **查找**　⌘F 查找当前文档，⌘⇧F 搜索整个文件夹。输入法提交后开始匹配。文件夹搜索在停止输入约 160 毫秒后开始，已打开的文件用当前编辑内容，其他文件从磁盘逐行读取。最多显示 100 个匹配，上下键选择，回车跳转，Esc 取消。
 - **专注与源码**　⌘⇧Enter 进入专注，Esc 恢复。⌘/ 在排版和源码之间切换，两种模式共用撤销与重做。⌘⇧T 切换主题。
 - **段落**　⌘1 到 ⌘6 设置标题，⌘0 恢复正文，⌘⇧. 切换引用。⌘⇧7、⌘⇧8、⌘⇧9 分别切换有序、无序和任务列表。Enter 续写，空项再按 Enter 退级或退出。Tab 和 Shift Tab 调整层级，点击复选框或按 ⌘⌥Enter 勾选任务。
 - **行内格式**　⌘B 加粗，⌘I 斜体，⌘E 行内代码，⌘⇧X 删除线。选中一行内的正文后粘贴网址可创建链接，⌘⇧V 按原文字粘贴。
@@ -38,6 +39,7 @@ export HELLOMARK_VERIFY_DRAFTS="$(mktemp -d)"
 target/release/hellomark-preview
 target/release/hellomark-preview
 unset HELLOMARK_VERIFY_DRAFTS
+HELLOMARK_TIMED=navigation target/release/hellomark-preview
 HELLOMARK_TIMED=outline target/release/hellomark-preview
 HELLOMARK_TIMED=1 target/release/hellomark-preview
 unset HELLOMARK_FIXTURES
@@ -45,6 +47,12 @@ python3 scripts/package.py
 ```
 
 核对输入预算时独立启动默认宽度的验证程序三次。验证功能需显式启用 `verify`，样本只生成在 `target` 下。`outline` 使用隐藏窗口测量跳转一秒后的布局。`1` 在前台窗口检查跳转和滚动，运行约 4 分钟，期间请勿操作测试窗口。打包脚本不启用验证功能，在 `release/` 下生成应用、ZIP 和 SHA-256 校验值。macOS 使用本地临时签名，未经 Apple 公证。
+
+## alpha.4 文件与导航
+
+- 通过 `HELLOMARK_TIMED=navigation` 在独立隐藏窗口验证。第一份文档包含 150 段长行，滚动 32 次后在视口中间插入文字。跨文件搜索第二份带 BOM 的文档，选中同一行第二个匹配，再用前进、后退往返。1100、1280、1440 三种宽度各 10 次，选区一致，光标纵坐标漂移 0 逻辑像素。另测搜索未落盘文本、撤销重做、替换查询和取消后继续输入。
+- 在 1280 宽窗口中，alpha.3 的同一操作从第 39 行跳到末尾，首屏看不到原光标。alpha.4 返回第 39 行，光标纵坐标保持 369.5 逻辑像素。
+- 当前文档不超过 64 KiB 时直接查找，较大文档使用共享的 Rope 快照在后台查找。11,487,750 字节合成文档，1280 宽窗口独立运行三轮。每轮连续替换查询 20 次，输入处理 P95 中位数为 0.003 毫秒。另测无匹配查询，等待整份文档扫描完成的三轮耗时中位数为 3.74 毫秒。计时不含系统按键和屏幕呈现，连续输入时取消的查询不计入扫描耗时。
 
 ## alpha.3 回归记录
 

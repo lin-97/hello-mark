@@ -437,10 +437,19 @@ impl Page {
             self.palette = p;
             self.rows.clear();
             self.heights = Heights::new((0..n).map(|i| doc.kind(i).estimate()).collect());
-            if self.width > 0. {
-                doc.scroll = self.heights.top(row) + offset
-            }
+            let fresh = self.width == 0.;
             self.width = width;
+            if !fresh {
+                doc.scroll = self.heights.top(row) + offset
+            } else if let Some((row, offset)) = doc.scroll_anchor
+                && row < n
+                && self.jump.is_none()
+            {
+                // A previous page may have measured many wrapped lines above
+                // this one. Its absolute scroll offset belongs to that layout.
+                self.measure(doc, row, syntax, window);
+                doc.scroll = self.heights.top(row) + offset;
+            }
         }
         if let Some(i) = self.jump.take() {
             doc.scroll = self.heights.top(i);
@@ -478,6 +487,7 @@ impl Page {
             }
             end += 1;
         }
+        doc.scroll_anchor = Some((first, doc.scroll - self.heights.top(first)));
         self.visible = first..end;
         if self.rows.len() > 256 {
             self.rows.retain(|i, _| self.visible.contains(i));

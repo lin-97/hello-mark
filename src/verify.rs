@@ -623,3 +623,155 @@ pub fn files(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App) 
         cx.update(|_, cx| cx.quit()).unwrap();
     }).detach();
 }
+
+/// D02. Run in an isolated window so live keyboard and trackpad activity
+/// cannot change the observed selection or scroll position.
+pub fn navigation(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    w.spawn(cx, async move |cx| {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("A.md");
+        let b = dir.path().join("B.md");
+        let raw = ("排版后的长行 / hello，继续写作✨ ".repeat(20) + "\n").repeat(150);
+        let second = "示例🎉关键词 / 关键词";
+        fs::write(&a, &raw).unwrap();
+        fs::write(&b, format!("\u{feff}{second}\r\n")).unwrap();
+        let (selection, y, first, search) = cx
+            .update(|w, cx| {
+                view.update(cx, |e, _| {
+                    e.workspace
+                        .folder(dir.path().to_owned(), vec![a.clone(), b.clone()]);
+                    e.open(a.clone()).unwrap();
+                });
+                draw(w, cx);
+                for _ in 0..32 {
+                    scroll(w, cx, 284.);
+                    draw(w, cx);
+                }
+                view.update(cx, |e, cx| {
+                    let at = e.page.hit(e.doc(), point(px(500.), px(360.))).unwrap();
+                    e.docs[e.active].navigate(at, false);
+                    e.replace_text_in_range(None, "原位编辑", w, cx);
+                });
+                draw(w, cx);
+                let e = view.read(cx);
+                let selection = e.doc().selection;
+                let y = caret(&view, cx, selection.head).y;
+                let first = e.page.current(e.doc());
+                let search = view.update(cx, |e, cx| {
+                    e.command(Command::SearchFolder, w, cx);
+                    e.replace_and_mark_text_in_range(None, "guan", Some(4..4), w, cx);
+                    assert!(e.finder.as_ref().unwrap().pending.is_none());
+                    e.replace_text_in_range(None, "旧查询", w, cx);
+                    e.command(Command::AllText, w, cx);
+                    e.replace_text_in_range(None, "关键词", w, cx);
+                    e.finder.as_mut().unwrap().pending.take().unwrap()
+                });
+                (selection, y, first, search)
+            })
+            .unwrap();
+        search.await;
+        let search = cx
+            .update(|w, cx| {
+                draw(w, cx);
+                view.update(cx, |e, cx| {
+                    assert_eq!(e.finder.as_ref().unwrap().hits.len(), 2);
+                    e.command(Command::GoDown, w, cx);
+                    e.command(Command::Newline, w, cx);
+                    assert_eq!(e.doc().path.as_ref(), Some(&b));
+                    assert_eq!(e.doc().selection.head, second.len());
+                    assert_eq!(e.doc().copy(), "关键词");
+                });
+                draw(w, cx);
+                for _ in 0..10 {
+                    view.update(cx, |e, cx| e.command(Command::BackDoc, w, cx));
+                    draw(w, cx);
+                    let e = view.read(cx);
+                    assert_eq!(e.doc().path.as_ref(), Some(&a));
+                    assert_eq!(e.doc().selection, selection);
+                    assert_eq!(e.page.current(e.doc()), first);
+                    assert_eq!(caret(&view, cx, selection.head).y, y);
+                    view.update(cx, |e, cx| e.command(Command::ForwardDoc, w, cx));
+                    draw(w, cx);
+                    assert_eq!(view.read(cx).doc().copy(), "关键词");
+                }
+                println!(
+                    "PASS 10 navigation round trips, top row={first}, caret_y={y:?}, drift=0px"
+                );
+                view.update(cx, |e, cx| {
+                    e.command(Command::SearchFolder, w, cx);
+                    e.replace_text_in_range(None, "原位编辑", w, cx);
+                    e.command(Command::Newline, w, cx);
+                    e.finder.as_mut().unwrap().pending.take().unwrap()
+                })
+            })
+            .unwrap();
+        search.await;
+        let large = raw.repeat(85);
+        let search = cx
+            .update(|w, cx| {
+                draw(w, cx);
+                view.update(cx, |e, cx| {
+                    assert_eq!(e.doc().copy(), "原位编辑");
+                    let matched = e.doc().selection;
+                    assert_eq!(matched.head, selection.head);
+                    e.command(Command::UndoEdit, w, cx);
+                    assert_eq!(e.doc().text, raw.as_str());
+                    e.command(Command::RedoEdit, w, cx);
+                    assert_eq!(e.doc().selection, matched);
+                    assert_eq!(e.doc().copy(), "原位编辑");
+                });
+                println!("PASS in-memory document match, undo/redo, second match, IME commit");
+                load(&view, w, cx, &large);
+                view.update(cx, |e, cx| {
+                    e.command(Command::Find, w, cx);
+                    let mut samples = Vec::new();
+                    for _ in 0..20 {
+                        let t = Instant::now();
+                        e.replace_text_in_range(None, "不存在的检索词", w, cx);
+                        samples.push(t.elapsed().as_micros());
+                        e.command(Command::AllText, w, cx);
+                        e.command(Command::EraseLeft, w, cx);
+                    }
+                    samples.sort();
+                    println!(
+                        "query dispatch, bytes={}, p95={} us, samples={samples:?}",
+                        large.len(),
+                        samples[18]
+                    );
+                    e.replace_text_in_range(None, "不存在的检索词", w, cx);
+                    e.finder.as_mut().unwrap().pending.take().unwrap()
+                })
+            })
+            .unwrap();
+        let started = Instant::now();
+        search.await;
+        println!("large query full scan (no hits) = {:?}", started.elapsed());
+        let search = cx
+            .update(|w, cx| {
+                view.update(cx, |e, cx| {
+                    assert!(e.finder.as_ref().unwrap().hits.is_empty());
+                    e.command(Command::AllText, w, cx);
+                    e.replace_text_in_range(None, "排版", w, cx);
+                    e.finder.as_mut().unwrap().pending.take().unwrap()
+                })
+            })
+            .unwrap();
+        search.await;
+        cx.update(|w, cx| {
+            view.update(cx, |e, cx| {
+                assert_eq!(e.finder.as_ref().unwrap().hits.len(), 100);
+                e.command(Command::EscapeMenu, w, cx);
+                e.command(Command::Find, w, cx);
+                e.replace_text_in_range(None, "不存在的检索词", w, cx);
+                e.command(Command::EscapeMenu, w, cx);
+                e.replace_text_in_range(None, "继续写作", w, cx);
+                assert!(e.doc().raw(0).starts_with("继续写作"));
+            });
+            draw(w, cx);
+            println!("PASS query replacement, cancellation and immediate typing");
+            cx.quit();
+        })
+        .unwrap();
+    })
+    .detach();
+}

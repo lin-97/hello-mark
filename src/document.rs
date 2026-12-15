@@ -42,6 +42,8 @@ pub struct Document {
     pub marked: Option<Range<usize>>,
     pub index: Index,
     pub scroll: f32,
+    /// First visible source row and distance from its top in layout pixels.
+    pub scroll_anchor: Option<(usize, f32)>,
     pub count: usize,
     pub version: u64,
     pub source_mode: bool,
@@ -74,6 +76,7 @@ impl Document {
             index,
             count: count(raw),
             scroll: 0.,
+            scroll_anchor: None,
             version: 0,
             serial: 0,
             saved: 0,
