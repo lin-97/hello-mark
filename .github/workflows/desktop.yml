@@ -34,6 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo fmt --all --check
       - name: 安装 Linux 字体和窗口系统依赖
@@ -42,7 +43,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libssl-dev libfontconfig1-dev libfreetype-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev \
-            libwayland-dev libvulkan-dev
+            libwayland-dev libvulkan-dev squashfs-tools desktop-file-utils
+      - name: 准备 Windows 安装工具
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis --yes --no-progress
+          }
+          "${env:ProgramFiles(x86)}\NSIS" >> $env:GITHUB_PATH
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: 检查编辑器与验证代码
         if: runner.os == 'Linux'
@@ -51,6 +60,21 @@ jobs:
         run: cargo test --release --locked --features verify
       - name: 构建和校验原生预览包
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/package.py
+      - name: 验证 Windows 安装、升级覆盖和卸载
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-Item release\HelloMark-*.exe).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\HelloMark Preview"
+          $hash = (Get-FileHash target\release\hellomark-preview.exe).Hash
+          foreach ($round in 1..2) {
+            $result = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+            if ($result.ExitCode -ne 0 -or (Get-FileHash "$dir\HelloMark Preview.exe").Hash -ne $hash) {
+              throw "Installed binary mismatch"
+            }
+          }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          if (Test-Path "$dir\HelloMark Preview.exe") { throw "Uninstall failed" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HelloMark-${{ matrix.platform }}
@@ -58,7 +82,24 @@ jobs:
             release/HelloMark-*.zip
             release/HelloMark-*.dmg
             release/HelloMark-*.tar.gz
+            release/HelloMark-*.exe
+            release/HelloMark-*.deb
+            release/HelloMark-*.AppImage
             release/HelloMark-*.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 安装旧版导出助手的 Linux 依赖
+        if: runner.os == 'Linux' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch')
+        run: sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: 单独构建 1.x 导出助手
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/package_export.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        with:
+          name: HelloMark-Export-${{ matrix.platform }}
+          path: release/HelloMark-Export-*
           if-no-files-found: error
           retention-days: 14
 
@@ -71,14 +112,31 @@ jobs:
       actions: read
       contents: write
     steps:
-      - name: 校验本次构建并上传草稿
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 校验本次构建并生成 2.x 更新清单
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           gh run download "$GITHUB_RUN_ID" --pattern 'HelloMark-*' --dir packages
-          for platform in macOS-arm64 Windows-x64 Linux-x64; do
-            (cd "packages/HelloMark-$platform" && sha256sum -c --strict ./*.sha256)
+          for folder in packages/HelloMark-*; do
+            (cd "$folder" && sha256sum -c --strict ./*.sha256)
           done
-          gh release create "$GITHUB_REF_NAME" packages/*/* --verify-tag --draft --prerelease \
-            --title "HelloMark ${GITHUB_REF_NAME#v}" --generate-notes
+          python3 scripts/preview_manifest.py "${GITHUB_REF_NAME#v}" packages > hellomark-preview.json
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          npm install --ignore-scripts --no-save @tauri-apps/cli@2.13.1
+      - name: 签署预览版清单
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node_modules/.bin/tauri signer sign --app-version "${GITHUB_REF_NAME#v}" hellomark-preview.json
+      - name: 用预览版公钥复核并上传预发布草稿
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base64 -d hellomark-preview.json.sig > preview.minisig
+          minisign -V -P "$(cat assets/preview.pub)" -m hellomark-preview.json -x preview.minisig
+          gh release create "$GITHUB_REF_NAME" packages/*/* hellomark-preview.json{,.sig} \
+            --verify-tag --draft --prerelease --title "HelloMark ${GITHUB_REF_NAME#v}" --generate-notes

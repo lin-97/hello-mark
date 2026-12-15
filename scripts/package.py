@@ -66,6 +66,10 @@ def macos(binary, archive, version, arch):
     for name in LICENSES:
         shutil.copy2(ROOT / name, resources)
     short_version, _, preview = version.partition("-")
+    build = short_version
+    if preview:
+        phase, number = preview.split(".")
+        build = str({"alpha": 0, "beta": 1000, "rc": 2000}[phase] + int(number))
     info = {
         "CFBundleIdentifier": "app.hellomd.desktop.preview",
         "CFBundleDisplayName": APP,
@@ -73,7 +77,7 @@ def macos(binary, archive, version, arch):
         "CFBundleExecutable": APP,
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": short_version,
-        "CFBundleVersion": preview.split(".")[-1] if preview else short_version,
+        "CFBundleVersion": build,
         "CFBundleIconFile": "HelloMark.icns",
         "NSHighResolutionCapable": True,
     }
@@ -90,6 +94,80 @@ def macos(binary, archive, version, arch):
     disk_image(bundle, archive.with_suffix(".dmg"), arch)
 
 
+def windows_installer(binary, output, version):
+    flag = "/D" if sys.platform == "win32" else "-D"
+    run("makensis", f"{flag}VERSION={version}", f"{flag}BINARY={binary}",
+        f"{flag}OUTPUT={output}", ROOT / "scripts/windows.nsi")
+    checksum(output)
+
+
+def linux_installers(binary, base, version):
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        root = work / "AppDir"
+        name = "hellomark-preview"
+        exe = root / "usr/bin" / name
+        desktop = root / f"usr/share/applications/{name}.desktop"
+        icon = root / f"usr/share/icons/hicolor/64x64/apps/{name}.png"
+        docs = root / f"usr/share/doc/{name}"
+        for folder in [exe.parent, desktop.parent, icon.parent, docs]:
+            folder.mkdir(parents=True)
+        shutil.copy2(binary, exe)
+        shutil.copy2(ROOT / "assets/mark.png", icon)
+        for item in LICENSES:
+            shutil.copy2(ROOT / item, docs)
+        desktop.write_text(
+            f"[Desktop Entry]\nType=Application\nName={APP}\nExec={name} %F\n"
+            f"Icon={name}\nTerminal=false\nCategories=Utility;TextEditor;\n",
+            encoding="utf-8",
+        )
+        run("desktop-file-validate", desktop)
+        control = root / "DEBIAN/control"
+        control.parent.mkdir()
+        control.write_text(
+            f"Package: {name}\nVersion: {version.replace('-', '~', 1)}\n"
+            "Architecture: amd64\nSection: editors\nPriority: optional\n"
+            "Maintainer: HelloMark <lin-97@users.noreply.github.com>\n"
+            "Depends: libc6 (>= 2.39), libgcc-s1, libssl3t64, libxcb1, libxkbcommon0, "
+            "libxkbcommon-x11-0, libvulkan1, libegl1, libfontconfig1\n"
+            "Description: Native Markdown editor (HelloMark Preview)\n",
+            encoding="utf-8",
+        )
+        deb = Path(f"{base}.deb")
+        run("dpkg-deb", "--root-owner-group", "--build", root, deb)
+        run("dpkg-deb", "--extract", deb, work / "deb")
+        run("cmp", binary, work / "deb" / exe.relative_to(root))
+        checksum(deb)
+        control.unlink()
+        control.parent.rmdir()
+        for link, target in [("AppRun", exe), (desktop.name, desktop),
+                             (icon.name, icon), (".DirIcon", icon)]:
+            (root / link).symlink_to(target.relative_to(root))
+        # Type 2 AppImage = pinned x86_64 runtime followed by a SquashFS filesystem.
+        runtime = work / "runtime"
+        if os.getenv("APPIMAGE_RUNTIME"):
+            runtime = Path(os.environ["APPIMAGE_RUNTIME"])
+        else:
+            run("curl", "-fsSL", "-o", runtime,
+                "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64")
+        header = runtime.read_bytes()
+        if hashlib.sha256(header).hexdigest() != "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d":
+            sys.exit("Unexpected AppImage runtime checksum")
+        squash = work / "root.squashfs"
+        run("mksquashfs", root, squash, "-all-root", "-noappend", "-no-progress")
+        image = Path(f"{base}.AppImage")
+        with image.open("wb") as stream, squash.open("rb") as payload:
+            stream.write(header)
+            shutil.copyfileobj(payload, stream)
+        image.chmod(0o755)
+        run("unsquashfs", "-no-progress", "-o", str(len(header)), "-d", work / "image", image)
+        run("cmp", binary, work / "image/AppRun")
+        if platform.machine() == "x86_64":
+            subprocess.run([image, "--appimage-extract"], check=True, cwd=work)
+            run("cmp", binary, work / "squashfs-root/AppRun")
+        checksum(image)
+
+
 def main():
     project = json.loads(subprocess.check_output(
         ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"], cwd=ROOT
@@ -102,11 +180,14 @@ def main():
     system = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
     arch = platform.machine().lower()
     machine = {"amd64": "x64", "x86_64": "x64", "aarch64": "arm64"}.get(arch, arch)
+    if system in ("linux", "windows") and machine != "x64":
+        sys.exit("Windows and Linux installers require an x64 build")
     filename = package["name"] + (".exe" if system == "windows" else "")
     binary = Path(project["target_directory"]) / "release" / filename
     OUT.mkdir(exist_ok=True)
     extension = ".tar.gz" if system == "linux" else ".zip"
-    archive = OUT / f"HelloMark-{version}-{system}-{machine}{extension}"
+    base = OUT / f"HelloMark-{version}-{system}-{machine}"
+    archive = Path(f"{base}{extension}")
     if system == "macos":
         macos(binary, archive, version, arch)
     elif system == "windows":
@@ -117,6 +198,7 @@ def main():
         with zipfile.ZipFile(archive) as folder:
             if folder.testzip() is not None:
                 sys.exit("Invalid Windows archive")
+        windows_installer(binary, Path(f"{base}.exe"), version)
     else:
         with tarfile.open(archive, "w:gz") as folder:
             folder.add(binary, arcname=filename)
@@ -125,6 +207,7 @@ def main():
         with tarfile.open(archive) as folder:
             if not folder.getmember(filename).mode & 0o111:
                 sys.exit("Missing executable bit in Linux archive")
+        linux_installers(binary, base, version)
     checksum(archive)
 
 

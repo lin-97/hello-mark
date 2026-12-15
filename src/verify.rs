@@ -970,11 +970,11 @@ pub fn migration(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut A
             .prepare(e.drafts.as_deref(), e.prefs.imported_draft.as_deref())
             .unwrap();
         if first {
-            let doc = result.apply(&mut e.prefs).unwrap();
+            let doc = result.apply(&mut e.prefs, true).unwrap();
             e.open_document(doc);
             e.prefs.persist().unwrap();
         } else {
-            assert!(result.apply(&mut e.prefs).is_none());
+            assert!(result.apply(&mut e.prefs, true).is_none());
         }
         e.changed(w, cx);
     });

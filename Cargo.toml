@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-alpha.8"
+version = "2.0.0-beta.1"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -15,7 +15,10 @@ blake3 = "1.8"
 dirs = "6"
 image = { version = "0.25", default-features = false, features = ["tiff", "bmp", "png"] }
 memchr = "2"
+minisign-verify = "0.3.2"
+sha2 = "0.11"
 notify = "9"
+open = "5"
 percent-encoding = "2"
 tempfile = "3"
 trash = "5"

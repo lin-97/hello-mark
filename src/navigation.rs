@@ -352,10 +352,15 @@ impl Editor {
                             cx.notify()
                         })),
                     )
-                    .when(self.updates.available.is_some(), |s| {
+                    .when_some(self.updates.version(), |s, version| {
+                        if self.updates.downloading {
+                            return s.child(caption("正在下载…", p).px(px(6.)));
+                        }
+                        let hint = format!("更新到 HelloMark {version}");
                         s.child(
                             button("circle-arrow-up", p)
-                                .on_click(cx.listener(|this, _, _, cx| this.view_update(cx))),
+                                .tooltip(move |_, cx| cx.new(|_| PathTip(hint.clone(), p)).into())
+                                .on_click(cx.listener(|this, _, w, cx| this.view_update(w, cx))),
                         )
                     })
                     .child(button(theme, p).on_click(cx.listener(|this, _, _, cx| {
