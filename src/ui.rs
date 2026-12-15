@@ -440,6 +440,14 @@ impl Editor {
 
 impl Render for Editor {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        {
+            unsafe extern "C" {
+                fn hm_prepare_frame();
+            }
+            // SAFETY: GPUI renders the editor on the AppKit main thread.
+            unsafe { hm_prepare_frame() };
+        }
         let dark = match self.prefs.theme {
             Theme::System => matches!(
                 w.appearance(),
