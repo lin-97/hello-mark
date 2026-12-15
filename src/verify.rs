@@ -61,6 +61,10 @@ fn load(view: &Entity<Editor>, w: &mut Window, cx: &mut App, raw: &str) {
 }
 
 pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    // This synchronous interaction suite occupies the UI thread. Compile on
+    // demand here so all timed edits use colored code. Opening tests below
+    // exercise the real background task and its first redraw.
+    view.update(cx, |editor, _| editor.syntax = Syntax::default());
     let fixture = |name: &str| fs::read_to_string(root.join(format!("{name}.md"))).unwrap();
     println!("GPUI {:?} @{}x", w.viewport_size(), w.scale_factor());
     assert!(view.read(cx).focus.is_focused(w));
@@ -1141,6 +1145,47 @@ pub fn opening(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App
                 assert_eq!(view.read(cx).doc().raw(0), "## 测合成样本");
             })
             .unwrap();
+            // Time the first colored draw separately, after proving the
+            // document accepts an edit without waiting for the grammar.
+            if size == 1 {
+                let (row, before, wait) = cx
+                    .update(|_, cx| {
+                        let editor = view.read(cx);
+                        let doc = editor.doc();
+                        let row = doc
+                            .index
+                            .rows
+                            .iter()
+                            .position(|kind| matches!(kind, markdown::Kind::Code { .. }))
+                            .unwrap();
+                        let bounds = editor.page.cell_bounds(doc, row);
+                        let wait = if editor.syntax.loaded("ts") {
+                            None
+                        } else {
+                            let (tx, rx) = async_channel::bounded(1);
+                            let observer = cx.observe(&view, move |editor, cx| {
+                                if editor.read(cx).syntax.loaded("ts") {
+                                    let _ = tx.try_send(());
+                                }
+                            });
+                            Some((observer, rx))
+                        };
+                        (row, bounds, wait)
+                    })
+                    .unwrap();
+                if let Some((_observer, rx)) = wait {
+                    rx.recv().await.unwrap();
+                }
+                cx.update(|w, cx| {
+                    draw(w, cx);
+                    println!("us,highlight_1mb,{}", start.elapsed().as_micros());
+                    let editor = view.read(cx);
+                    assert!(editor.syntax.colored);
+                    assert_eq!(editor.page.cell_bounds(editor.doc(), row), before);
+                    assert_eq!(editor.doc().raw(0), "## 测合成样本");
+                })
+                .unwrap();
+            }
             if memory {
                 memory_sample("edited_10mb", cx).await;
             }
