@@ -335,3 +335,133 @@ fn streaming_index_keeps_lookahead_at_chunk_and_block_edges() {
     consistent(&d);
     assert_eq!(d.text, raw.as_str());
 }
+
+#[test]
+fn nested_quote_list_preserves_prefix_and_steps_out_one_level() {
+    let raw = "> > 9) [X] **完成**\r\n后文";
+    let mut d = doc(raw);
+    let end = d.cells(0)[0].source("完成".len());
+    d.navigate(end, false);
+    d.newline();
+    assert_eq!(d.text, "> > 9) [X] **完成**\r\n> > 10) [ ] \r\n后文");
+    d.newline();
+    assert_eq!(d.raw(1), "> > ");
+    d.newline();
+    assert_eq!(d.raw(1), "> ");
+    d.erase(false);
+    assert_eq!(d.raw(1), "");
+    for _ in 0..4 {
+        d.history(false);
+        consistent(&d);
+    }
+    assert_eq!(d.text, raw);
+    d.indent_list(false);
+    assert_eq!(d.raw(0), "> >   9) [X] **完成**");
+    d.toggle_task(0);
+    assert_eq!(d.raw(0), "> >   9) [ ] **完成**");
+    d.navigate(d.cells(0)[0].range.start, false);
+    d.erase(false);
+    assert_eq!(d.raw(0), "> > 9) [ ] **完成**");
+    d.erase(false);
+    assert_eq!(d.raw(0), "> > **完成**");
+    consistent(&d);
+}
+
+#[test]
+fn quote_enter_and_toggle_keep_text_and_nested_list_markers() {
+    let mut d = doc(">>例子\n- 下一项");
+    assert_eq!(d.cells(0)[0].text, "例子");
+    d.navigate(d.raw(0).len(), false);
+    d.newline();
+    assert_eq!(d.raw(1), ">>");
+    d.newline();
+    assert_eq!(d.raw(1), ">");
+    d.navigate(d.base(2) + 2, false);
+    d.format_rows(Block::Quote);
+    assert_eq!(d.raw(2), "> - 下一项");
+    d.format_rows(Block::Quote);
+    assert_eq!(d.raw(2), "- 下一项");
+    consistent(&d);
+}
+
+#[test]
+fn multiline_mark_toggle_preserves_lists_quotes_blank_lines_and_direction() {
+    let raw = "## 开头  \r\n\r\n> 引用\n  - [x] 事项\n末行";
+    for mark in ["**", "*", "~~", "`"] {
+        let mut d = doc(raw);
+        d.selection = Selection {
+            anchor: d.base(4),
+            head: 3,
+        };
+        d.inline(mark);
+        assert_eq!(d.raw(0), format!("## {mark}开头{mark}  "));
+        assert_eq!(d.raw(2), format!("> {mark}引用{mark}"));
+        assert_eq!(d.raw(3), format!("  - [x] {mark}事项{mark}"));
+        assert_eq!(d.raw(4), "末行");
+        assert!(d.selection.head < d.selection.anchor);
+        consistent(&d);
+        d.inline(mark);
+        assert_eq!(d.text, raw);
+        d.history(false);
+        d.history(false);
+        assert_eq!(d.text, raw);
+        assert_eq!(d.selection.anchor, d.base(4));
+    }
+}
+
+#[test]
+fn multiline_mark_ignores_fenced_code_and_tables() {
+    let mut d = doc("前🌟段\n```js\nconst a = 1\n```\n|列|\n|---|\n|值|\n段后");
+    d.selection = Selection {
+        anchor: "前".len(),
+        head: d.base(7) + "段".len(),
+    };
+    d.inline("**");
+    assert_eq!(
+        d.text,
+        "前**🌟段**\n```js\nconst a = 1\n```\n|列|\n|---|\n|值|\n**段**后"
+    );
+    consistent(&d);
+    d.history(false);
+    consistent(&d);
+}
+
+#[test]
+fn nested_emphasis_and_replacing_a_link_url_preserve_formatting() {
+    let mut d = doc("**粗 __内__ 尾**");
+    assert!(d.cells(0)[0].spans.iter().all(|s| s.face.bold));
+    let raw = "前 [链接](<https://old.test> \"标题\")";
+    d = doc(raw);
+    let start = "前 [".len();
+    d.selection = Selection {
+        anchor: start + "链接".len(),
+        head: start,
+    };
+    d.paste_text("https://new.test/a", false);
+    assert_eq!(d.text, "前 [链接](<https://new.test/a> \"标题\")");
+    assert_eq!(d.copy(), "链接");
+    d.history(false);
+    assert_eq!(d.text, raw);
+    let mut d = doc("**中文**");
+    d.navigate(d.cells(0)[0].source("中文".len()), false);
+    d.newline();
+    assert_eq!(d.text, "**中文**\n");
+}
+
+#[test]
+fn backspace_respects_cluster_and_cell_boundaries() {
+    let raw = "|名字|内容|\n|---|---|\n|一|**甲👩‍💻乙**|";
+    let mut d = doc(raw);
+    let start = raw.find('甲').unwrap();
+    d.navigate(start, false);
+    d.erase(false);
+    assert_eq!(d.text, raw);
+    d.navigate(raw.find('乙').unwrap(), false);
+    d.erase(false);
+    assert_eq!(d.raw(2), "|一|**甲乙**|");
+    d.history(false);
+    assert_eq!(d.text, raw);
+    d.navigate(start + "甲".len(), false);
+    d.erase(true);
+    assert_eq!(d.raw(2), "|一|**甲乙**|");
+}

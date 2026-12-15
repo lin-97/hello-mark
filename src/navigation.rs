@@ -422,6 +422,28 @@ impl Editor {
                     .child(action("search", Command::Find))
             })
             .when(self.zen, |s| s.child(div().flex_1()))
+            .when_some(d.disk.label(), |s, label| {
+                s.child(
+                    div()
+                        .id("external-file")
+                        .role(Role::Button)
+                        .aria_label(label)
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(p.ink())
+                        .bg(p.hover())
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(p.active()))
+                        .child(label)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.save_file(this.doc().id, true, None, w, cx)
+                        })),
+                )
+            })
             .child(action(
                 if self.zen { "minimize" } else { "maximize" },
                 Command::ToggleFocus,

@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-alpha.7"
+version = "2.0.0-alpha.8"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -9,11 +9,13 @@ license = "MIT"
 verify = []
 
 [dependencies]
+async-channel = "2"
 base64 = "0.23"
 blake3 = "1.8"
 dirs = "6"
 image = { version = "0.25", default-features = false, features = ["tiff", "bmp", "png"] }
 memchr = "2"
+notify = "9"
 percent-encoding = "2"
 tempfile = "3"
 trash = "5"

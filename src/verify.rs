@@ -122,6 +122,28 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     draw(w, cx);
     assert_eq!(view.read(cx).doc().raw(0), "- [ ] 任务");
     println!("task checkbox + undo passed");
+    let nested = "> > - [ ] 任务\n> > 补充说明";
+    load(&view, w, cx, nested);
+    let mut check = caret(&view, cx, nested.find("任务").unwrap());
+    check.x -= px(14.);
+    mouse(w, cx, check, check);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(0), "> > - [x] 任务");
+    let start = caret(&view, cx, nested.find("任务").unwrap());
+    let end = caret(&view, cx, nested.len());
+    mouse(w, cx, end, start);
+    draw(w, cx);
+    view.update(cx, |e, cx| {
+        assert_eq!(e.doc().copy(), "任务\n补充说明");
+        e.command(Command::BoldText, w, cx);
+        assert_eq!(e.doc().text, "> > - [x] **任务**\n> > **补充说明**");
+        assert_eq!(e.doc().copy(), "任务\n补充说明");
+        e.command(Command::UndoEdit, w, cx);
+        e.command(Command::UndoEdit, w, cx);
+        assert_eq!(e.doc().text, nested);
+    });
+    draw(w, cx);
+    println!("nested task hit, reverse drag across quotes, bold and undo passed");
     load(&view, w, cx, "正文\n~~~rust\n~~~\n# 下文");
     view.update(cx, |e, cx| {
         e.command(Command::ToggleSource, w, cx);
@@ -1089,6 +1111,141 @@ pub fn opening(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App
         }
         println!("opening_pass");
         cx.update(|_, cx| cx.quit()).unwrap();
+    })
+    .detach();
+}
+
+/// Exercise the operating system watcher and real atomic saves in an isolated folder.
+pub fn external(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    use crate::watch::Disk;
+    w.spawn(cx, async move |cx| {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let path = root.join("笔记.md");
+        let folder = root.join("归档");
+        let added = folder.join("外部文档.md");
+        fs::create_dir(&folder).unwrap();
+        fs::write(&path, "原文\n正文").unwrap();
+        let id = cx
+            .update(|w, cx| {
+                view.update(cx, |e, cx| {
+                    e.drafts = Some(root.join(".drafts"));
+                    let (files, dirs) = workspace::scan(&root);
+                    e.workspace.folder(root.clone(), files, dirs);
+                    e.workspace.toggle(&folder);
+                    e.open_document(Document::new(
+                        "笔记.md".into(),
+                        Some(path.clone()),
+                        "原文\n正文",
+                    ));
+                    e.watch_files(w, cx);
+                    e.doc().id
+                })
+            })
+            .unwrap();
+        let settle = Duration::from_millis(1500);
+        cx.background_executor().timer(settle).await;
+        let replacement = root.join(".replacement");
+        fs::write(&replacement, "# 来自磁盘\n正文").unwrap();
+        fs::rename(replacement, &path).unwrap();
+        fs::write(&added, "新文档").unwrap();
+        cx.background_executor().timer(settle).await;
+        cx.update(|w, cx| {
+            draw(w, cx);
+            view.update(cx, |e, cx| {
+                assert_eq!(e.doc().id, id);
+                assert_eq!(e.doc().index.headings[0].2, "来自磁盘");
+                assert_eq!(e.doc().disk, Disk::Current);
+                assert!(e.workspace.paths.contains(&added));
+                assert!(e.workspace.expanded.contains(&folder));
+                e.replace_text_in_range(None, "本地", w, cx);
+                e.command(Command::SaveFile, w, cx);
+            });
+        })
+        .unwrap();
+        cx.background_executor().timer(settle).await;
+        cx.update(|w, cx| {
+            view.update(cx, |e, cx| {
+                assert!(!e.doc().dirty());
+                assert_eq!(e.doc().disk, Disk::Current);
+                assert_eq!(e.doc().text, "# 本地来自磁盘\n正文");
+                e.command(Command::UndoEdit, w, cx);
+                assert_eq!(e.doc().text, "# 来自磁盘\n正文");
+            });
+        })
+        .unwrap();
+        println!("PASS atomic external replacement, tree insertion, save event and undo");
+        fs::write(&path, "外部版本").unwrap();
+        fs::remove_file(&added).unwrap();
+        cx.background_executor().timer(settle).await;
+        cx.update(|w, cx| {
+            draw(w, cx);
+            let e = view.read(cx);
+            assert_eq!(e.doc().disk, Disk::Changed);
+            assert_eq!(e.doc().text, "# 来自磁盘\n正文");
+            assert!(!e.workspace.paths.contains(&added));
+            assert_eq!(fs::read_to_string(&path).unwrap(), "外部版本");
+        })
+        .unwrap();
+        fs::remove_file(&path).unwrap();
+        cx.background_executor().timer(settle).await;
+        cx.update(|w, cx| {
+            draw(w, cx);
+            view.update(cx, |e, cx| {
+                assert_eq!(e.doc().disk, Disk::Missing);
+                assert!(e.doc().dirty());
+                assert!(storage::draft_path(e.drafts.as_ref().unwrap(), id).is_file());
+                assert_eq!(e.doc().text, "# 来自磁盘\n正文");
+                e.write_file(id, root.join("副本.md"), None, w, cx);
+            });
+        })
+        .unwrap();
+        cx.background_executor().timer(settle).await;
+        cx.update(|_, cx| {
+            let e = view.read(cx);
+            assert_eq!(e.doc().disk, Disk::Current);
+            assert!(!e.doc().dirty());
+            assert_eq!(
+                fs::read_to_string(root.join("副本.md")).unwrap(),
+                "# 来自磁盘\n正文"
+            );
+            assert!(!path.exists());
+            assert!(!storage::draft_path(e.drafts.as_ref().unwrap(), id).exists());
+            println!("PASS dirty conflict, external deletion, draft cleanup and save as");
+        })
+        .unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let loose = outside.path().canonicalize().unwrap().join("独立文件.md");
+        fs::write(&loose, "独立文档").unwrap();
+        let opening = cx
+            .update(|w, cx| {
+                view.update(cx, |e, cx| {
+                    e.open_file(loose.clone(), w, cx);
+                    e.opening.take().unwrap()
+                })
+            })
+            .unwrap();
+        opening.await;
+        cx.update(|w, cx| {
+            view.update(cx, |e, cx| {
+                e.command(Command::BackDoc, w, cx);
+                assert_eq!(e.doc().id, id);
+            })
+        })
+        .unwrap();
+        cx.background_executor().timer(settle).await;
+        fs::write(&loose, "不在工作区内").unwrap();
+        cx.background_executor().timer(settle).await;
+        cx.update(|w, cx| {
+            view.update(cx, |e, cx| {
+                assert_eq!(e.doc().id, id);
+                e.command(Command::ForwardDoc, w, cx);
+                assert_eq!(e.doc().text, "不在工作区内");
+            });
+            println!("PASS standalone file change while editing a different document");
+            cx.quit();
+        })
+        .unwrap();
     })
     .detach();
 }

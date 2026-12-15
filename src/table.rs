@@ -81,7 +81,7 @@ impl Document {
             return Some(row);
         };
         let count = widths.len();
-        let col = self.cell_at(row, self.selection.head - self.base(row));
+        let col = Self::cell_at(&self.cells(row), self.selection.head - self.base(row));
         let (first, end) = self.table_limits(row);
         match action {
             RowAbove | RowBelow => {
@@ -179,7 +179,6 @@ impl Document {
     pub fn paste_cells(&mut self, value: &str) -> Option<usize> {
         let row = self.row();
         let selected = self.selection.range();
-        let col = self.cell_at(row, selected.start - self.base(row));
         let normalized = value.replace("\r\n", "\n").replace('\r', "\n");
         let lines: Vec<_> = normalized
             .strip_suffix('\n')
@@ -190,7 +189,9 @@ impl Document {
             return self.replace(selected, &escape(lines[0]));
         }
         let (first, end) = self.table_limits(row);
-        let old_cols = self.cells(row).len();
+        let cells = self.cells(row);
+        let col = Self::cell_at(&cells, selected.start - self.base(row));
+        let old_cols = cells.len();
         let cols = old_cols.max(col + lines.iter().map(|s| s.split('\t').count()).max().unwrap());
         let start_data = if row == first { 0 } else { row - first - 1 };
         let rows = (end - first - 1).max(start_data + lines.len());

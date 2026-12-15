@@ -130,7 +130,26 @@ pub fn is_markdown(path: &Path) -> bool {
     })
 }
 
-fn scan(root: &Path, files: &mut Vec<PathBuf>, directories: &mut Vec<PathBuf>) {
+fn ignored(part: &str) -> bool {
+    part.starts_with('.') || matches!(part, "node_modules" | "target" | "dist")
+}
+
+pub fn listed(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|relative| {
+        !relative.as_os_str().is_empty()
+            && !relative.iter().any(|part| ignored(&part.to_string_lossy()))
+    })
+}
+
+pub fn scan(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut files, mut dirs) = (Vec::new(), Vec::new());
+    visit_dir(root, &mut files, &mut dirs);
+    files.sort_unstable();
+    dirs.sort_unstable();
+    (files, dirs)
+}
+
+fn visit_dir(root: &Path, files: &mut Vec<PathBuf>, directories: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -139,13 +158,12 @@ fn scan(root: &Path, files: &mut Vec<PathBuf>, directories: &mut Vec<PathBuf>) {
             continue;
         };
         let path = entry.path();
-        let file = name(&path);
-        if file.starts_with('.') || matches!(file.as_str(), "node_modules" | "target" | "dist") {
+        if ignored(&entry.file_name().to_string_lossy()) {
             continue;
         }
         if kind.is_dir() {
             directories.push(path.clone());
-            scan(&path, files, directories)
+            visit_dir(&path, files, directories)
         } else if kind.is_file() && is_markdown(&path) {
             files.push(path)
         }
@@ -290,14 +308,13 @@ impl Editor {
             let Some(root) = paths.pop() else { return };
             let (root, files, dirs) = cx
                 .background_spawn(async move {
-                    let mut files = vec![];
-                    let mut dirs = vec![];
-                    scan(&root, &mut files, &mut dirs);
+                    let (files, dirs) = scan(&root);
                     (root, files, dirs)
                 })
                 .await;
             let _ = view.update_in(cx, |this, w, cx| {
                 this.workspace.folder(root, files, dirs);
+                this.watch_files(w, cx);
                 if action == Command::SearchFolder {
                     this.show_finder(action, w, cx);
                 }
@@ -398,6 +415,7 @@ impl Editor {
                         }
                     }
                 }
+                editor.watch_files(w, cx);
                 editor.changed(w, cx);
             });
         }));
