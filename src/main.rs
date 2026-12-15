@@ -749,8 +749,7 @@ fn main() {
             800.
         };
         let viewport = size(px(width), px(height));
-        // Bounds::centered clips to the physical work area. Windows CI has
-        // a 752 × 511 desktop, too small to see both the table and its footer.
+        // Keep the requested viewport even on a small CI desktop.
         let bounds = if isolated {
             Bounds::new(Point::default(), viewport)
         } else {
@@ -759,7 +758,9 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 focus: !isolated,
-                show: !isolated,
+                // Windows stores the requested placement until the first ShowWindow.
+                // Without it the check runs at CW_USEDEFAULT (752 × 511 on CI).
+                show: !isolated || cfg!(windows),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(860.), px(500.))),
                 titlebar: Some(TitlebarOptions {

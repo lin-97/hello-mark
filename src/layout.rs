@@ -75,6 +75,8 @@ fn run(len: usize, face: Face, kind: &Kind, p: Palette) -> TextRun {
     let mut font = if mono {
         font(if cfg!(target_os = "macos") {
             "Menlo"
+        } else if cfg!(windows) {
+            "Consolas"
         } else {
             "monospace"
         })

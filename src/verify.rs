@@ -43,7 +43,12 @@ fn caret(view: &Entity<Editor>, cx: &App, pos: usize) -> Point<Pixels> {
     let e = view.read(cx);
     e.page
         .cursor(e.doc(), pos)
-        .expect("caret measured")
+        .unwrap_or_else(|| {
+            panic!(
+                "missing visible caret at byte {pos} on row {}",
+                e.doc().text.byte_to_line(pos)
+            )
+        })
         .center()
 }
 fn load(view: &Entity<Editor>, w: &mut Window, cx: &mut App, raw: &str) {
@@ -420,6 +425,23 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
             assert_eq!(view.read(cx).doc().version, n + 1);
         }
         assert_eq!(view.read(cx).doc().text.to_string(), raw);
+        if matches!(name, "small" | "mixed") {
+            let events = view.read(cx).page.scroll_events;
+            let start = Instant::now();
+            for _ in 0..40 {
+                scroll(w, cx, 100.);
+                draw(w, cx);
+                let e = view.read(cx);
+                assert!(e.page.has_visible_text(e.doc()));
+            }
+            assert_eq!(view.read(cx).page.scroll_events - events, 40);
+            let offset = view.read(cx).doc().scroll;
+            assert!(offset > 0.);
+            println!(
+                "scroll_4000,{name},offset={offset},total_us={}",
+                start.elapsed().as_micros()
+            );
+        }
         println!(
             "samples_us,{name},{}",
             samples
