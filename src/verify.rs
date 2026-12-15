@@ -775,3 +775,41 @@ pub fn navigation(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     })
     .detach();
 }
+
+/// Export the complete unsaved document, including an off-screen sentinel.
+/// This path never submits a job to a printer.
+pub fn output(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    w.spawn(cx, async move |cx| {
+        let title = "写作报告";
+        let link = pictures::store(&root, include_bytes!("../assets/mark.png")).unwrap();
+        let mut raw = format!("# 写作报告\n\n[TOC]\n\n## 验收章节\n\n{link}\n\n|项目|结果|\n|---|---|\n|表格|中文内容|\n\n- [x] 完成\n\n```js\nconst value = 42;\n```\n\n");
+        for i in 1..=160 {
+            raw.push_str(&format!("段落 {i}　测试连续跨页的正文。\n\n"));
+        }
+        let html = cx.update(|w, cx| {
+            load(&view, w, cx, &raw);
+            view.update(cx, |editor, cx| {
+                let d = &mut editor.docs[editor.active];
+                d.navigate(d.text.len_bytes(), false);
+                editor.replace_text_in_range(None, "文末验收", w, cx);
+                let d = editor.doc();
+                assert!(d.dirty());
+                paper::render(title, &d.text.to_string(), Some(&root)).unwrap()
+            })
+        }).unwrap();
+        assert!(html.contains("文末验收") && html.contains("data:image/png;base64,"));
+        crate::output::save_html(&root.join("report.html"), &html).unwrap();
+        println!("PASS standalone HTML with embedded images, code, tables and final edit");
+        #[cfg(target_os = "macos")]
+        {
+            let pdf = root.join("report.pdf");
+            crate::output::save_pdf(&pdf, &html).await.unwrap();
+            assert!(fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
+            println!("PASS native PDF export");
+        }
+        cx.update(|_, cx| {
+            assert!(view.read(cx).doc().dirty());
+            cx.quit()
+        }).unwrap();
+    }).detach();
+}

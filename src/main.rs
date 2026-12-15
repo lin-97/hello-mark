@@ -15,7 +15,11 @@ mod input;
 mod layout;
 mod markdown;
 mod navigation;
+mod output;
+mod paper;
 mod pictures;
+#[cfg(target_os = "macos")]
+mod print_macos;
 mod search;
 mod storage;
 mod table;
@@ -90,6 +94,8 @@ struct Editor {
     docs: Vec<Document>,
     drafts: Option<PathBuf>,
     draft_pending: bool,
+    #[cfg(not(target_os = "macos"))]
+    print_preview: Option<tempfile::TempPath>,
     active: usize,
     untitled: usize,
     page: Page,
@@ -130,6 +136,7 @@ macro_rules! commands {
 
 commands! {
     NewFile=>"secondary-n", OpenFile=>"secondary-o", SaveFile=>"secondary-s", SaveAs=>"secondary-shift-s", CloseFile=>"secondary-w", QuitApp=>"secondary-q",
+    PrintFile=>"secondary-p", ExportPdf=>"secondary-shift-p", ExportHtml=>"secondary-shift-e",
     UndoEdit=>"secondary-z", RedoEdit=>"secondary-shift-z", CopyText=>"secondary-c", CutText=>"secondary-x", PasteText=>"secondary-v", AllText=>"secondary-a",
     GoLeft=>"left",GoRight=>"right",GoUp=>"up",GoDown=>"down",
     ExtendLeft=>"shift-left",ExtendRight=>"shift-right",ExtendUp=>"shift-up",ExtendDown=>"shift-down",
@@ -158,6 +165,10 @@ fn menus(cx: &mut App) {
             MenuItem::action("收藏", Favorites),
             MenuItem::action("保存", SaveFile),
             MenuItem::action("另存为…", SaveAs),
+            MenuItem::separator(),
+            MenuItem::action("导出 HTML…", ExportHtml),
+            MenuItem::action("导出 PDF…", ExportPdf),
+            MenuItem::action("打印…", PrintFile),
             MenuItem::separator(),
             MenuItem::action("关闭文档", CloseFile),
         ]),
@@ -225,6 +236,8 @@ impl Editor {
             docs,
             drafts,
             draft_pending: false,
+            #[cfg(not(target_os = "macos"))]
+            print_preview: None,
             active: 0,
             untitled,
             page: Page::default(),
@@ -429,6 +442,9 @@ impl Editor {
                     | OpenFile
                     | SaveFile
                     | SaveAs
+                    | PrintFile
+                    | ExportPdf
+                    | ExportHtml
                     | OpenFolder
             ) {
                 self.finder = None;
@@ -457,6 +473,7 @@ impl Editor {
                 self.visit(self.docs.len() - 1);
             }
             OpenFile => self.pick_files(window, cx),
+            PrintFile | ExportHtml | ExportPdf => self.output(action, window, cx),
             SaveFile | SaveAs => {
                 self.save_file(self.doc().id, action == SaveAs, None, window, cx);
                 return;
@@ -714,7 +731,8 @@ fn main() {
             && (matches!(
                 std::env::var("HELLOMARK_TIMED").as_deref(),
                 Ok("outline" | "navigation")
-            ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some());
+            ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some()
+                || std::env::var_os("HELLOMARK_VERIFY_OUTPUT").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
             900.
         } else {
@@ -753,7 +771,9 @@ fn main() {
                 #[cfg(feature = "verify")]
                 if let Some(dir) = std::env::var_os("HELLOMARK_FIXTURES") {
                     let handle = view.clone();
-                    if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_DRAFTS") {
+                    if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_OUTPUT") {
+                        verify::output(PathBuf::from(root), handle, w, cx)
+                    } else if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_DRAFTS") {
                         verify::files(PathBuf::from(root), handle, w, cx)
                     } else if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("navigation") {
                         verify::navigation(handle, w, cx);

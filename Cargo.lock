@@ -3060,16 +3060,20 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hellomark-preview"
-version = "2.0.0-alpha.4"
+version = "2.0.0-alpha.5"
 dependencies = [
+ "base64 0.23.1",
  "blake3",
+ "cc",
  "dirs 6.0.0",
  "embed-resource",
+ "futures-channel",
  "gpui-kit",
  "image",
  "memchr",
  "percent-encoding",
  "pulldown-cmark",
+ "pulldown-cmark-escape",
  "ropey 1.6.1",
  "serde",
  "serde_json",
@@ -5208,8 +5212,15 @@ checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
 dependencies = [
  "bitflags 2.13.2",
  "memchr",
+ "pulldown-cmark-escape",
  "unicase",
 ]
+
+[[package]]
+name = "pulldown-cmark-escape"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "pxfm"
