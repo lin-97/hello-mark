@@ -120,6 +120,7 @@ struct Editor {
     logo: std::sync::Arc<Image>,
     popup: Option<Popup>,
     outline: UniformListScrollHandle,
+    outline_view: Option<Entity<ui::OutlineView>>,
 }
 
 // Keep menu actions and keyboard handling on the same editing path.
@@ -269,6 +270,7 @@ impl Editor {
             )),
             popup: None,
             outline: UniformListScrollHandle::new(),
+            outline_view: None,
         }
     }
     fn doc(&self) -> &Document {

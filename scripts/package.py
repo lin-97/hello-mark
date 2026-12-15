@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "release"
 APP = "HelloMark Preview"
 LICENSES = ("LICENSE", "LICENSE-LUCIDE")
+LINUX_LICENSES = (*LICENSES, "vendor/gpui_renderer_wgpu/LICENSE-APACHE")
 
 
 def run(*args):
@@ -114,7 +115,7 @@ def linux_installers(binary, base, version):
             folder.mkdir(parents=True)
         shutil.copy2(binary, exe)
         shutil.copy2(ROOT / "assets/mark.png", icon)
-        for item in LICENSES:
+        for item in LINUX_LICENSES:
             shutil.copy2(ROOT / item, docs)
         desktop.write_text(
             f"[Desktop Entry]\nType=Application\nName={APP}\nExec={name} %F\n"
@@ -202,8 +203,8 @@ def main():
     else:
         with tarfile.open(archive, "w:gz") as folder:
             folder.add(binary, arcname=filename)
-            for name in LICENSES:
-                folder.add(ROOT / name, arcname=name)
+            for name in LINUX_LICENSES:
+                folder.add(ROOT / name, arcname=Path(name).name)
         with tarfile.open(archive) as folder:
             if not folder.getmember(filename).mode & 0o111:
                 sys.exit("Missing executable bit in Linux archive")

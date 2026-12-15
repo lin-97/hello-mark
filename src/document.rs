@@ -52,6 +52,7 @@ pub struct Document {
     pub selection: Selection,
     pub marked: Option<Range<usize>>,
     pub index: Index,
+    pub outline_revision: u64,
     pub scroll: f32,
     /// First visible source row and distance from its top in layout pixels.
     pub scroll_anchor: Option<(usize, f32)>,
@@ -86,6 +87,7 @@ impl Document {
             text,
             bom,
             index,
+            outline_revision: 0,
             count: count(raw),
             scroll: 0.,
             scroll_anchor: None,
@@ -186,6 +188,7 @@ impl Document {
         if matches!(kind, Kind::Heading(_)) {
             let i = self.index.headings.partition_point(|h| h.0 < row);
             self.index.headings[i].2 = kind.cells(raw).remove(0).text;
+            self.outline_revision += 1;
         }
     }
 
@@ -215,6 +218,7 @@ impl Document {
         } else {
             let old_end = self.index.rows.len() - 1 - edit.trailing;
             self.index.update(&self.text, edit.first, old_end);
+            self.outline_revision += 1;
             None
         }
     }
@@ -292,6 +296,7 @@ impl Document {
             step.edit.inline = false;
         }
         self.index.update(&self.text, row, old_end);
+        self.outline_revision += 1;
         None
     }
 

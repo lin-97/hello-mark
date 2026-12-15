@@ -80,6 +80,7 @@ impl Document {
                     }
                 };
                 new.id = self.id;
+                new.outline_revision = self.outline_revision + 1;
                 new.drafted = self.drafted;
                 new.scroll = self.scroll;
                 new.scroll_anchor = self

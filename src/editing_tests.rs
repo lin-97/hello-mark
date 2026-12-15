@@ -19,6 +19,28 @@ fn consistent(d: &Document) {
 }
 
 #[test]
+fn outline_tracks_heading_edits_and_row_shifts_but_not_body_typing() {
+    let mut d = doc("# 标题\n正文\n## 结尾");
+    let before = d.outline_revision;
+    let end = d.base(2) - 1;
+    d.replace(end..end, "x");
+    d.history(false);
+    d.history(true);
+    assert_eq!(d.outline_revision, before);
+    d.replace(2..2, "新");
+    assert_eq!(d.index.headings[0].2, "新标题");
+    let renamed = d.outline_revision;
+    assert_ne!(before, renamed);
+    d.history(false);
+    assert_eq!(d.index.headings[0].2, "标题");
+    assert_ne!(d.outline_revision, renamed);
+    let previous = d.outline_revision;
+    d.replace(d.base(2)..d.base(2), "\n");
+    assert_eq!(d.index.headings[1].0, 3);
+    assert_ne!(previous, d.outline_revision);
+}
+
+#[test]
 fn bom_mixed_eol_escaped_cell_and_history() {
     let raw = "\u{feff}# 文件\r\n\r\n- 一级\n  - [x] 组合👩‍💻\r\n|a|b|\r\n|--|--|\n|a\\|b|　**中文**  |\r\n尾行";
     let mut d = doc(raw);

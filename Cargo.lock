@@ -2893,8 +2893,6 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e18c61ed6fc8c58788a14d847138a601f80e35298c7a51c03e5063624ab1a60"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2910,11 +2908,13 @@ dependencies = [
  "raw-window-handle",
  "smallvec",
  "swash",
+ "tiny-skia",
  "ttf-parser",
  "unicode-bidi",
  "unicode-segmentation",
  "web-sys",
  "wgpu",
+ "x11rb",
  "zed-font-kit 0.3.0",
 ]
 
@@ -3091,7 +3091,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hellomark-preview"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 dependencies = [
  "async-channel",
  "base64 0.23.1",

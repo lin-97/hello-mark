@@ -1,6 +1,26 @@
 use crate::{Command, Editor, Popup, Theme, highlight::LANGUAGES, layout::Palette};
 use gpui::{prelude::*, *};
 
+// Keep GPUI's layout, hit targets and painted glyphs for the visible headings
+// between keystrokes that only change the body of the current section.
+pub(crate) struct OutlineView {
+    editor: WeakEntity<Editor>,
+    document: uuid::Uuid,
+    revision: u64,
+    selected: usize,
+    palette: Palette,
+}
+
+impl Render for OutlineView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.editor
+            .update(cx, |editor, cx| {
+                editor.outline_panel(self.palette, self.selected, cx)
+            })
+            .expect("the editor owns its outline")
+    }
+}
+
 pub fn icon(name: &'static str, color: Hsla) -> Svg {
     svg()
         .path(format!("icons/{name}.svg"))
@@ -335,7 +355,7 @@ impl Editor {
         }
     }
 
-    fn outline_panel(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+    fn cached_outline(&mut self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let d = self.doc();
         let current = self.page.current(d);
         let selected = d
@@ -343,9 +363,33 @@ impl Editor {
             .headings
             .partition_point(|h| h.0 <= current)
             .saturating_sub(1);
+        let (document, revision) = (d.id, d.outline_revision);
+        if self.outline_view.as_ref().is_none_or(|entity| {
+            let view = entity.read(cx);
+            view.document != document
+                || view.revision != revision
+                || view.selected != selected
+                || view.palette != p
+        }) {
+            let editor = cx.weak_entity();
+            self.outline_view = Some(cx.new(|_| OutlineView {
+                editor,
+                document,
+                revision,
+                selected,
+                palette: p,
+            }));
+        }
+        self.outline_view
+            .clone()
+            .unwrap()
+            .cached(StyleRefinement::default().w(px(207.)).h_full().flex_none())
+    }
+
+    fn outline_panel(&self, p: Palette, selected: usize, cx: &mut Context<Self>) -> Div {
         let items = uniform_list(
             "outline",
-            d.index.headings.len(),
+            self.doc().index.headings.len(),
             cx.processor(move |this, items: std::ops::Range<usize>, _, cx| {
                 items
                     .map(|i| {
@@ -528,7 +572,7 @@ impl Render for Editor {
                     .min_h_0()
                     .child(center)
                     .when(!self.zen && self.prefs.show_outline, |s| {
-                        s.child(self.outline_panel(p, cx))
+                        s.child(self.cached_outline(p, cx))
                     }),
             )
             .when(!self.zen, |s| s.child(status));
