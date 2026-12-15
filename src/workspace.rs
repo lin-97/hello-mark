@@ -18,6 +18,10 @@ pub struct Preferences {
 
 impl Preferences {
     fn path() -> Option<PathBuf> {
+        #[cfg(feature = "verify")]
+        if std::env::var_os("HELLOMARK_FIXTURES").is_some() {
+            return None;
+        }
         Some(dirs::config_dir()?.join("app.hellomd.desktop.preview/preferences.json"))
     }
     pub fn load() -> Self {

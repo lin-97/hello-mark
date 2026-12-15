@@ -1,8 +1,16 @@
-# HelloMark 2.0 Preview · alpha.2
+# HelloMark 2.0 Preview · alpha.3
 
-Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silicon Mac。启动进入空白文档，默认显示文件栏和大纲。左下角保留显示设置和主题两个入口。
+Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silicon Mac。启动时优先恢复草稿，无草稿时打开空白文档。默认显示文件栏和大纲。左下角保留显示设置和主题两个入口。
 
-**请用文档副本体验。** ⌘S 每次另存新文件，选择未使用的文件名。编辑记录仅保留在本次会话，尚无自动保存和崩溃恢复。预览版不替换 1.x、不关联 Markdown 文件、不接入正式版更新。macOS 的偏好、最近打开和收藏写入 `~/Library/Application Support/app.hellomd.desktop.preview/preferences.json`。
+**建议用文档副本体验。** 预览版独立于 1.x，暂未接入 1.x 草稿导入、文件关联和正式版更新。Windows 和 Linux 用 Ctrl 代替下文的 ⌘。
+
+## 保存与恢复
+
+- ⌘S 首次选择文件名，之后直接保存原文件。⌘⇧S 另存为新文件。写入同目录临时文件，核对原文件的 BLAKE3 摘要后原子替换。文件只读、被移走或被其他程序改写时保留编辑内容，可另存为其他文件。
+- 编辑后约 800 毫秒在后台写入本地草稿。连续输入期间定期更新，输入法组词时暂缓。突然中断可恢复到最近一次完成写入的版本。原文件只在手动保存时更新。
+- ⌘W 关闭文档，⌘Q 退出。保留草稿后下次启动恢复正文、光标或选区、滚动位置和源码模式。放弃更改会移除对应草稿。撤销历史限当次会话。macOS 偏好和草稿分别在 `~/Library/Application Support/app.hellomd.desktop.preview/` 下的 `preferences.json` 和 `drafts/`。
+- ⌘V 粘贴截图或图片文件，支持 PNG、JPEG、GIF、WebP、BMP 和 TIFF。本地预览仅加载可视区附近的图片。原图按内容去重，插入相对路径。未命名文档使用独立的草稿附件目录，首次保存后图片放在文档旁的 `assets/`。
+- 跨目录另存时复制 Markdown 引用的目录内图片，跳过代码示例和网络图片。图片缺失、目标存在不同内容的同名图片或路径跳到上级目录时会提示处理。已写入文档目录的图片不会因删除链接而自动删除。
 
 ## 编辑
 
@@ -26,12 +34,25 @@ export HELLOMARK_FIXTURES="$PWD/target/fixtures"
 target/release/hellomark-preview
 HELLOMARK_WIDTH=1100 target/release/hellomark-preview
 HELLOMARK_WIDTH=1440 target/release/hellomark-preview
+export HELLOMARK_VERIFY_DRAFTS="$(mktemp -d)"
+target/release/hellomark-preview
+target/release/hellomark-preview
+unset HELLOMARK_VERIFY_DRAFTS
 HELLOMARK_TIMED=outline target/release/hellomark-preview
 HELLOMARK_TIMED=1 target/release/hellomark-preview
+unset HELLOMARK_FIXTURES
 python3 scripts/package.py
 ```
 
 核对输入预算时独立启动默认宽度的验证程序三次。验证功能需显式启用 `verify`，样本只生成在 `target` 下。`outline` 使用隐藏窗口测量跳转一秒后的布局。`1` 在前台窗口检查跳转和滚动，运行约 4 分钟，期间请勿操作测试窗口。打包脚本不启用验证功能，在 `release/` 下生成应用、ZIP 和 SHA-256 校验值。macOS 使用本地临时签名，未经 Apple 公证。
+
+## alpha.3 回归记录
+
+- Apple Silicon Mac，2 倍缩放。原生窗口在 1100、1280、1440 三种宽度通过空行、中英文混排、表格和滚动折行定位测试。组词期间在重绘前查询候选区域，逐次与绘制后的光标比较。
+- 另用 AppKit 的 `NSTextInputClient` 在同一窗口位置查询 `firstRectForCharacterRange:actualRange:`。旧版输入 `n` 时返回零矩形。新版输入 `n`、`ni`、`ni h` 时横坐标依次为 379.49、383.26、397.18，纵坐标均为 788，单位为屏幕逻辑点。提交“你好”后光标位置正常。此项验证应用返回的坐标，未实测系统候选窗的最终显示。
+- `HELLOMARK_VERIFY_DRAFTS` 指向空临时目录，两个独立进程使用同一目录。首次通过 GPUI 剪贴板对象模拟粘贴 PNG，核对预览和后台草稿。第二次从草稿恢复并首次保存，再修改、保存和切换文档。三轮均通过，逐字节核对正文和附件，草稿目录已清空。测试不读写系统剪贴板。
+- 单元测试另覆盖约 10.5 MB 的中文与表情草稿、多份恢复、外部改写、文件移走、只读、BOM 和混合换行、附件去重和同名冲突。
+- 沿用下方三轮基准，20 节、350 节、20 行表、千行表首行的输入 P95 分别为 0.239、0.223、0.156、0.140 毫秒。合成输入基准停用草稿磁盘写入，未测后台写盘时的帧延迟。
 
 ## alpha.2 原型基准记录
 
@@ -57,4 +78,4 @@ Apple M5，macOS 27.0.1，2 倍缩放，发行构建。原生窗口以 GPUI 分�
 
 - Ropey 保存原文和历史快照。UTF-8 BOM 独立保留，插入时按附近的换行格式写入。普通输入重排当前行。结构变更从相关块边界解析到可复用的后文，并重建估计高度。撤销和重做仍重建结构索引。350 次连续编辑逐次与全量解析核对。
 - pulldown-cmark 提供行内源码映射。长文按可见行排版，Tree-sitter 在可见代码行着色。跨行语法、复杂嵌套和完整 Markdown 扩展仍需补齐。
-- 尚未迁移图片粘贴、附件管理、草稿恢复、外部冲突处理、打印导出和在线更新。真实中文输入法候选窗口、屏幕呈现延迟、120 Hz、Windows 和 Linux 图形界面仍待实测。
+- 尚未迁移 1.x 本地数据、打印导出和在线更新。真实中文输入法候选窗口、屏幕呈现延迟、120 Hz、Windows 和 Linux 图形界面仍待实测。

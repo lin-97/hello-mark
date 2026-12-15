@@ -27,6 +27,7 @@ impl Editor {
     }
     pub fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.popup = None;
+        self.schedule_drafts(window, cx);
         window.notify_text_input_changed(&self.focus);
         cx.notify();
     }
@@ -80,6 +81,15 @@ impl EntityInputHandler for Editor {
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input_mut().marked = None;
         self.changed(window, cx);
+    }
+    fn paste(&mut self, item: ClipboardItem, w: &mut Window, cx: &mut Context<Self>) {
+        if self.finder.is_some() {
+            if let Some(text) = item.text() {
+                self.replace_text_in_range(None, &text, w, cx);
+            }
+        } else {
+            self.paste_item(item, false, w, cx)
+        }
     }
     fn replace_text_in_range(
         &mut self,
@@ -139,15 +149,21 @@ impl EntityInputHandler for Editor {
     fn bounds_for_range(
         &mut self,
         range: Range<usize>,
-        _: Bounds<Pixels>,
-        _: &mut Window,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
         if let Some(f) = &self.finder {
             return Some(f.bounds);
         }
+        let d = &mut self.docs[self.active];
+        let pos = if d.marked.is_some() {
+            d.selection.head
+        } else {
+            d.bytes(range).start
+        };
         self.page
-            .cursor(self.input(), self.input().bytes(range).start)
+            .input_bounds(d, pos, &mut self.syntax, bounds, window)
     }
     fn character_index_for_point(
         &mut self,

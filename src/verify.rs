@@ -58,6 +58,35 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     let fixture = |name: &str| fs::read_to_string(root.join(format!("{name}.md"))).unwrap();
     println!("GPUI {:?} @{}x", w.viewport_size(), w.scale_factor());
     assert!(view.read(cx).focus.is_focused(w));
+    let long = format!("{}{}", "上一行\n".repeat(80), "中文换行 ".repeat(30));
+    for initial in ["", "中文👩‍💻", "| 列 |\n|---|\n| **测试** |", &long] {
+        load(&view, w, cx, initial);
+        let at = initial.find("试").unwrap_or(initial.len());
+        view.update(cx, |e, _| e.docs[e.active].navigate(at, false));
+        for (text, units) in [("n", 1), ("ni", 2), ("ni h", 4)] {
+            let before_draw = view.update(cx, |e, cx| {
+                e.replace_and_mark_text_in_range(None, text, Some(units..units), w, cx);
+                let range = e.marked_text_range(w, cx).unwrap();
+                e.bounds_for_range(range, e.page.bounds, w, cx)
+                    .expect("IME caret before paint")
+            });
+            draw(w, cx);
+            let e = view.read(cx);
+            assert!(e.page.bounds.contains(&before_draw.center()));
+            assert_eq!(
+                Some(before_draw),
+                e.page.cursor(e.doc(), e.doc().selection.head)
+            );
+        }
+        view.update(cx, |e, cx| e.replace_text_in_range(None, "你好", w, cx));
+        assert_eq!(
+            view.read(cx).doc().text.to_string(),
+            format!("{}你好{}", &initial[..at], &initial[at..])
+        );
+    }
+    println!(
+        "IME candidate bounds before paint match caret, blank / emoji / table / wrapped scrolling text passed"
+    );
     load(&view, w, cx, "");
     view.update(cx, |e, cx| {
         e.replace_text_in_range(None, "你好 Hello", w, cx)
@@ -517,4 +546,80 @@ impl ScrollRun {
         }
         w.on_next_frame(move |w, cx| self.frame(w, cx));
     }
+}
+
+/// Two launches with the same isolated directory exercise startup recovery.
+/// No system clipboard data or real preferences are read or overwritten.
+pub fn files(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    let first = !view.read(cx).doc().dirty();
+    let file = root.join("工作笔记.md");
+    let bytes = include_bytes!("../assets/mark.png");
+    if first {
+        assert!(!file.exists());
+        view.update(cx, |e, cx| {
+            e.replace_text_in_range(None, "正文\n", w, cx);
+            let image = Image::from_bytes(ImageFormat::Png, bytes.to_vec());
+            e.paste(ClipboardItem::new_image(&image), w, cx);
+        });
+    } else {
+        assert!(
+            view.read(cx)
+                .doc()
+                .text
+                .to_string()
+                .starts_with("正文\n![图片](assets/")
+        );
+        assert!(view.read(cx).doc().path.is_none());
+    }
+    w.spawn(cx, async move |cx| {
+        // A hidden test window has no display link. Start image loading with
+        // an explicit draw before checking the decoded image and checkpoint.
+        cx.background_executor().timer(Duration::from_millis(300)).await;
+        cx.update(draw).unwrap();
+        cx.background_executor().timer(Duration::from_millis(1400)).await;
+        cx.update(|w, cx| {
+            draw(w, cx);
+            let e = view.read(cx);
+            let d = e.doc();
+            assert!(e.page.has_picture(), "local image was not decoded");
+            assert!(d.dirty());
+            assert_eq!(d.drafted, Some(d.version));
+            assert_eq!(d.selection.head, d.text.len_bytes());
+            assert!(storage::draft_path(e.drafts.as_ref().unwrap(), d.id).is_file());
+            if first {
+                println!("PASS image paste, native preview, background draft");
+            } else {
+                let id = d.id;
+                view.update(cx, |e, cx| e.write_file(id, file.clone(), None, w, cx));
+            }
+        }).unwrap();
+        if !first {
+            cx.background_executor().timer(Duration::from_millis(650)).await;
+            cx.update(|w, cx| {
+                let e = view.read(cx);
+                assert!(!e.doc().dirty());
+                assert_eq!(e.doc().path.as_ref(), Some(&file));
+                assert_eq!(e.doc().text.to_string(), fs::read_to_string(&file).unwrap());
+                let drafts = e.drafts.as_ref().unwrap();
+                assert!(!storage::draft_path(drafts, e.doc().id).exists());
+                assert!(!drafts.join(e.doc().id.to_string()).exists());
+                let image = fs::read_dir(root.join("assets")).unwrap().next().unwrap().unwrap().path();
+                assert_eq!(fs::read(image).unwrap(), bytes);
+                view.update(cx, |e, cx| {
+                    e.replace_text_in_range(None, "\n追加内容", w, cx);
+                    e.command(Command::SaveFile, w, cx);
+                    e.command(Command::NewFile, w, cx);
+                });
+            }).unwrap();
+            cx.background_executor().timer(Duration::from_millis(650)).await;
+            cx.update(|_, cx| {
+                let e = view.read(cx);
+                assert!(fs::read_to_string(file).unwrap().ends_with("\n追加内容"));
+                assert!(e.doc().path.is_none());
+                assert!(e.docs.iter().all(|doc| !doc.dirty()));
+                println!("PASS real process restart, attachment migration, save while switching documents");
+            }).unwrap();
+        }
+        cx.update(|_, cx| cx.quit()).unwrap();
+    }).detach();
 }
