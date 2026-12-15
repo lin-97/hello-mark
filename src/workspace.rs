@@ -32,6 +32,8 @@ impl Default for Typography {
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub sidebar: bool,
+    pub show_outline: bool,
     pub typography: Typography,
     pub save_images: bool,
     pub automatic: bool,
@@ -44,6 +46,8 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            sidebar: true,
+            show_outline: true,
             typography: Typography::default(),
             save_images: true,
             automatic: false,

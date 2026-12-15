@@ -414,6 +414,20 @@ impl Page {
             .values()
             .any(|r| r.pictures.iter().any(|p| p.data.is_some()))
     }
+    #[cfg(feature = "verify")]
+    pub fn cell_bounds(&self, doc: &Document, row: usize) -> Vec<Bounds<Pixels>> {
+        let layout = &self.rows[&row];
+        layout
+            .glyphs
+            .iter()
+            .map(|g| {
+                Bounds::new(
+                    point(px(self.left + g.x), px(self.y(doc, row))),
+                    size(px(g.width), px(layout.height)),
+                )
+            })
+            .collect()
+    }
     pub fn current(&self, doc: &Document) -> usize {
         self.jump
             .unwrap_or_else(|| self.heights.at(doc.scroll + 4.))

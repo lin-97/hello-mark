@@ -232,7 +232,7 @@ impl Editor {
                 .w(px(190.))
                 .children(
                     [
-                        ("显示大纲", Command::ToggleOutline, self.show_outline),
+                        ("显示大纲", Command::ToggleOutline, self.prefs.show_outline),
                         (
                             "Markdown 源码",
                             Command::ToggleSource,
@@ -527,7 +527,7 @@ impl Render for Editor {
                     .flex_1()
                     .min_h_0()
                     .child(center)
-                    .when(!self.zen && self.show_outline, |s| {
+                    .when(!self.zen && self.prefs.show_outline, |s| {
                         s.child(self.outline_panel(p, cx))
                     }),
             )
@@ -548,7 +548,9 @@ impl Render for Editor {
             .text_color(p.ink())
             .bg(p.rail())
             .overflow_hidden()
-            .when(!self.zen && self.sidebar, |s| s.child(self.files(p, cx)))
+            .when(!self.zen && self.prefs.sidebar, |s| {
+                s.child(self.files(p, cx))
+            })
             .child(main)
             .when_some(self.popup.clone(), |s, menu| {
                 s.child(self.popup_menu(menu, p, w, cx))

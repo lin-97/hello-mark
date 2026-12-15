@@ -107,7 +107,7 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     draw(w, cx);
     view.update(cx, |e, cx| {
         e.command(Command::EscapeMenu, w, cx);
-        assert!(!e.zen && e.show_outline && e.sidebar);
+        assert!(!e.zen && e.prefs.show_outline && e.prefs.sidebar);
         assert_eq!(e.doc().copy(), "你好");
     });
     draw(w, cx);
@@ -172,6 +172,21 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     let p = raw.find("加粗文字").unwrap() + "加粗".len();
     let next = raw.find("下方正文").unwrap();
     let baseline = caret(&view, cx, next);
+    let geometry = |cx: &App| {
+        let e = view.read(cx);
+        e.page.cell_bounds(e.doc(), e.doc().text.byte_to_line(p))
+    };
+    let cells = geometry(cx);
+    assert_eq!(cells.len(), 3);
+    for cell in &cells {
+        mouse(w, cx, cell.center(), cell.center());
+        draw(w, cx);
+        assert_eq!(geometry(cx), cells);
+        assert_eq!(caret(&view, cx, next), baseline);
+    }
+    mouse(w, cx, baseline, baseline);
+    draw(w, cx);
+    assert_eq!(geometry(cx), cells);
     for n in 0..30 {
         let mut start = caret(&view, cx, p);
         start.x += px((n % 5) as f32 - 2.);
@@ -179,6 +194,7 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
         draw(w, cx);
         assert_eq!(view.read(cx).doc().selection.head, p);
         assert_eq!(baseline, caret(&view, cx, next));
+        assert_eq!(geometry(cx), cells);
         view.update(cx, |e, cx| {
             e.replace_and_mark_text_in_range(None, "xin", Some(3..3), w, cx);
             e.replace_text_in_range(None, "新", w, cx);
@@ -307,7 +323,22 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     view.update(cx, |e, cx| e.command(Command::UndoEdit, w, cx));
     draw(w, cx);
     assert_eq!(view.read(cx).doc().text.to_string(), long);
-    println!("5000-line code last line drag/edit/undo passed");
+    let previous = caret(&view, cx, last);
+    view.update(cx, |e, cx| {
+        e.docs[e.active].change_language(0, "rust");
+        e.page.invalidate(None);
+        e.changed(w, cx);
+    });
+    draw(w, cx);
+    let d = view.read(cx).doc();
+    assert_eq!(d.copy(), "const");
+    assert_eq!(d.raw(0), "~~~rust");
+    assert_eq!(d.raw(5000), "const v = 1;");
+    assert_eq!(previous, caret(&view, cx, last + 2));
+    view.update(cx, |e, cx| e.command(Command::UndoEdit, w, cx));
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().text, long.as_str());
+    println!("5000-line code last line drag/edit/language switch/undo passed");
     let raw = fixture("mixed");
     for target in [35, 244, 315] {
         for _ in 0..10 {
@@ -1243,6 +1274,92 @@ pub fn external(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
                 assert_eq!(e.doc().text, "不在工作区内");
             });
             println!("PASS standalone file change while editing a different document");
+            cx.quit();
+        })
+        .unwrap();
+    })
+    .detach();
+}
+
+/// Run in an isolated, hidden window so the ten-minute edit does not take
+/// over the user's keyboard or touch their documents.
+pub fn writing(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    w.spawn(cx, async move |cx| {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().canonicalize().unwrap().join("专注写作.md");
+        fs::write(&path, "").unwrap();
+        cx.update(|w, cx| {
+            view.update(cx, |e, cx| {
+                assert!(e.prefs.sidebar && e.prefs.show_outline);
+                e.drafts = Some(tmp.path().join("drafts"));
+                e.open_document(Document::new("专注写作.md".into(), Some(path.clone()), ""));
+                e.watch_files(w, cx);
+            });
+            draw(w, cx);
+        })
+        .unwrap();
+        let start = Instant::now();
+        let mut expected = String::new();
+        for second in 0..600 {
+            let next = if second % 12 == 11 { "。\n" } else { "写作" };
+            expected.push_str(next);
+            cx.update(|w, cx| {
+                let e = view.read(cx);
+                assert!(e.focus.is_focused(w) && e.popup.is_none() && e.finder.is_none());
+                assert!(e.prefs.sidebar && e.prefs.show_outline && !e.zen);
+                if second > 0 && second % 60 == 0 {
+                    assert!(!e.doc().dirty() && !e.doc().saving);
+                    assert_eq!(fs::read_to_string(&path).unwrap(), e.doc().text.to_string());
+                }
+                view.update(cx, |e, cx| {
+                    e.replace_and_mark_text_in_range(None, "xie", Some(3..3), w, cx);
+                    e.replace_text_in_range(None, next, w, cx);
+                });
+                draw(w, cx);
+                let e = view.read(cx);
+                assert!(e.doc().text == expected.as_str());
+                assert!(e.page.bounds.contains(&caret(&view, cx, expected.len())));
+                if second % 60 == 30 {
+                    let sel = Selection {
+                        anchor: expected.len() - next.len(),
+                        head: expected.len(),
+                    };
+                    view.update(cx, |e, cx| {
+                        e.docs[e.active].selection = sel;
+                        e.command(Command::ToggleFocus, w, cx);
+                    });
+                    draw(w, cx);
+                    assert!(view.read(cx).zen);
+                    view.update(cx, |e, cx| {
+                        e.command(Command::EscapeMenu, w, cx);
+                        assert_eq!(e.doc().selection, sel);
+                        e.command(Command::UndoEdit, w, cx);
+                        assert!(e.doc().text == expected[..sel.anchor]);
+                        e.command(Command::RedoEdit, w, cx);
+                        assert!(e.doc().text == expected.as_str());
+                        e.docs[e.active].navigate(sel.head, false);
+                    });
+                    draw(w, cx);
+                }
+                if second % 60 == 59 {
+                    view.update(cx, |e, cx| e.command(Command::SaveFile, w, cx));
+                }
+            })
+            .unwrap();
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            if second % 60 == 59 {
+                println!(
+                    "writing,{}s,{} bytes",
+                    start.elapsed().as_secs(),
+                    expected.len()
+                );
+            }
+        }
+        cx.update(|w, cx| {
+            let e = view.read(cx);
+            assert!(e.focus.is_focused(w) && !e.doc().dirty() && !e.doc().saving);
+            assert_eq!(fs::read_to_string(path).unwrap(), expected);
+            println!("PASS 600 compositions, 10 focus/selection/undo cycles, 10 disk saves");
             cx.quit();
         })
         .unwrap();

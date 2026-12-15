@@ -360,6 +360,8 @@ mod tests {
         let mut prefs: Preferences =
             serde_json::from_str(r#"{"theme":"Dark","favorites":[],"recent":[]}"#).unwrap();
         assert!(prefs.theme == Theme::Dark && prefs.save_images && !prefs.automatic);
+        assert!(prefs.sidebar && prefs.show_outline);
+        prefs.sidebar = false;
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("settings.json");
         fs::write(&path,r#"{"schema":"hellomark/1","draft":null,"prefs":{"theme":"light"},"recent":[],"stars":[],"automatic":false}"#).unwrap();
@@ -372,6 +374,7 @@ mod tests {
                 .is_none()
         );
         assert!(prefs.theme == Theme::Light && prefs.save_images && !prefs.automatic);
+        assert!(!prefs.sidebar && prefs.show_outline);
         assert_eq!(prefs.typography.size, 15.);
         fs::write(
             &path,
