@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { DocumentIndex, decodeText, encodeText, nameOf } from '../src/document.ts'
 import { analysisInput } from '../src/analysis.ts'
 import { ChangeSet, Text } from '@codemirror/state'
-import { splitRow, parseTable, writeTable, escapeCell, editCell } from '../src/editor/table.ts'
+import {
+  splitRow,
+  parseTable,
+  writeTable,
+  escapeCell,
+  editCell,
+  renderCell,
+} from '../src/editor/table.ts'
 
 test('retains UTF-8 BOM, original line breaks, spaces and final newline', () => {
   for (const raw of [
@@ -44,6 +51,12 @@ test('GFM table edits preserve escaped delimiters and alignment', () => {
   assert.equal(writeTable(parseTable(raw)), raw)
   assert.deepEqual(splitRow('a | | c'), ['a', '', 'c'])
   assert.equal(escapeCell('a|b\nc'), 'a\\|b c')
+})
+
+test('table cells render inline Markdown without raw HTML', () => {
+  assert.equal(renderCell('`number`'), '<code>number</code>')
+  assert.match(renderCell('对象引用，也可以是 `null`'), /对象引用，也可以是 <code>null<\/code>/)
+  assert.equal(renderCell('<script>x</script>'), '&lt;script&gt;x&lt;/script&gt;')
 })
 
 test('cell changes touch only the value and keep noncanonical spacing', () => {

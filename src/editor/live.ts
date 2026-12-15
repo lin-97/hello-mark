@@ -24,8 +24,14 @@ const viewport = StateEffect.define<{ from: number; to: number }>()
 const composition = StateEffect.define<boolean>()
 const pointer = StateEffect.define<boolean>()
 
-function decorate(state: EditorState, start: number, end: number, path: string) {
-  const { doc, selection } = state
+function decorate(
+  state: EditorState,
+  start: number,
+  end: number,
+  path: string,
+  selection = state.selection.main,
+) {
+  const { doc } = state
   const marks: Range<Decoration>[] = []
   const lineStyle = (at: number, cls: string) =>
     marks.push(Decoration.line({ class: cls }).range(doc.lineAt(at).from))
@@ -35,10 +41,21 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
   const style = (a: number, b: number, cls: string) => {
     if (b > a) marks.push(Decoration.mark({ class: cls }).range(a, b))
   }
-  const { from: selFrom, to: selTo } = selection.main
+  const { from: selFrom, to: selTo } = selection
   const from = Math.min(doc.length, start),
     to = Math.min(doc.length, end)
   const active = (a: number, b: number) => selTo > a && selFrom < b
+  // A caret in visible text must not reveal a prefix or a URL and move the
+  // clicked glyph. Only expose syntax when the caret enters the marker itself.
+  const editingMarker = (a: number, b: number) => selection.empty && active(a, b)
+  function hideInline(a: number, start: number, end: number, b: number) {
+    if (editingMarker(a, start) || editingMarker(end, b)) return
+    // Relative lengths remain valid when edits above move the decorations.
+    marks.push(
+      Decoration.replace({ opensInline: b - a }).range(a, start),
+      Decoration.replace({ closesInline: b - a }).range(end, b),
+    )
+  }
   for (let i = doc.lineAt(from).number, last = doc.lineAt(to).number; i <= last; i++) {
     const line = doc.line(i)
     if (line.length === 0 && doc.length > 0) lineStyle(line.from, 'md-gap')
@@ -60,8 +77,8 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         return false
       } else if (/^ATXHeading[1-6]$/.test(name)) {
         lineStyle(a, 'md-h' + name.at(-1))
-        const prefix = node.firstChild!
-        if (!active(a, b)) hide(a, Math.min(prefix.to + 1, b))
+        const start = Math.min(node.firstChild!.to + 1, b)
+        if (!editingMarker(a, start)) hide(a, start)
       } else if (name === 'FencedCode') {
         const closing = node.lastChild
         const opening = doc.lineAt(a)
@@ -69,7 +86,8 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         const lines = lastLine - opening.number
         const windowed = lines > 160 || b - a > 16000
         const complete = closing?.name === 'CodeMark' && closing.from !== a && opening.from === a
-        const preview = complete && !active(a, b)
+        // ArrowDown from a long line can land at the end of the closing fence.
+        const preview = complete && !active(a, b) && !(selection.empty && selFrom === b)
         if (windowed || !preview) {
           const first = Math.max(opening.number, doc.lineAt(from).number)
           const last = Math.min(lastLine, doc.lineAt(to).number)
@@ -121,7 +139,7 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         lineStyle(a, 'md-list')
       } else if (name === 'QuoteMark') {
         lineStyle(a, 'md-quote')
-        if (!active(a, a + 2)) hide(a, b)
+        if (!editingMarker(a, b)) hide(a, b)
       } else if (name === 'HorizontalRule' && !active(a, b)) {
         lineStyle(a, 'md-rule')
       } else if (
@@ -131,10 +149,9 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         name === 'InlineCode'
       ) {
         style(a, b, 'md-' + name)
-        if (!active(a, b) && node.firstChild && node.lastChild) {
-          hide(a, node.firstChild.to)
-          hide(node.lastChild.from, b)
-        }
+        const opening = node.firstChild
+        const closing = node.lastChild
+        if (opening && closing) hideInline(a, opening.to, closing.from, b)
       } else if (name === 'Link') {
         const end = node.getChildren('LinkMark')[1]
         const url = node.getChild('URL')
@@ -149,19 +166,23 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
             }).range(a, b),
           )
         else style(a, b, 'md-link')
-        if (end && !active(a, b)) {
-          hide(a, a + 1)
-          hide(end.from, b)
-        }
+        if (end) hideInline(a, a + 1, end.from, b)
       } else if (name === 'Image') {
         const url = node.getChild('URL')
-        if (url) {
+        if (url && !active(a, b)) {
           const src = doc.sliceString(url.from, url.to)
           const embedded = /^data:image\/(png|jpeg|gif|webp);base64,/i.test(src)
-          if (embedded || (isLocal(path) && !active(a, b) && !src.includes(':'))) {
+          const remote = /^https?:\/\//i.test(src)
+          const local = isLocal(path) && !src.includes(':')
+          if (embedded || remote || local) {
             marks.push(
               Decoration.replace({
-                widget: new Picture(path, src, doc.sliceString(a + 2, url.from - 2), embedded),
+                widget: new Picture(
+                  path,
+                  src,
+                  doc.sliceString(a + 2, url.from - 2),
+                  embedded || remote,
+                ),
               }).range(a, b),
             )
           }
@@ -249,7 +270,7 @@ export function live(path: string) {
         to: Math.min(16000, state.doc.length),
         composing: false,
         dragging: false,
-        selection: state.selection.main,
+        layoutSelection: state.selection.main,
         decorations: Decoration.set(decorate(state, 0, 16000, path), true),
       }
     },
@@ -277,29 +298,34 @@ export function live(path: string) {
       if (composing)
         return { ...value, composing, from, to, decorations: value.decorations.map(tr.changes) }
       const treeUpdated = !tr.docChanged && syntaxTree(tr.startState) !== syntaxTree(tr.state)
-      if (dragging && !tr.docChanged && !rebuild && !treeUpdated) return { ...value, dragging }
-      const selection = tr.state.selection.main
+      // Keep the layout used for hit testing during and after a drag. Revealing
+      // Markdown under a range can rewrap links or expand whole blocks on release.
+      const current = tr.state.selection.main
+      const keepLayout =
+        !tr.docChanged &&
+        (dragging || (!current.empty && (!tr.selection || tr.isUserEvent('select.pointer'))))
+      const layoutSelection = keepLayout ? value.layoutSelection : current
       if (
         !tr.docChanged &&
         !treeUpdated &&
         !value.composing &&
         !rebuild &&
-        selection.eq(value.selection)
+        layoutSelection.eq(value.layoutSelection)
       ) {
         return value.dragging === dragging ? value : { ...value, dragging }
       }
       const decorations =
         rebuild || treeUpdated || value.composing
-          ? Decoration.set(decorate(tr.state, from, to, path), true)
-          : patchDecorations(tr, value.decorations, { from, to }, path, value.selection)
-      return { from, to, composing, dragging, selection, decorations }
+          ? Decoration.set(decorate(tr.state, from, to, path, layoutSelection), true)
+          : patchDecorations(tr, value.decorations, { from, to }, path, value.layoutSelection)
+      return { from, to, composing, dragging, layoutSelection, decorations }
     },
     provide: (f) => EditorView.decorations.from(f, (v) => v.decorations),
   })
   const syncViewport = ViewPlugin.fromClass(
     class {
       frame = 0
-      // Hold the existing layout until a click or drag has finished.
+      // Wait for release to distinguish a click from a drag.
       press = (event: PointerEvent) => {
         if (
           event.button === 0 &&
@@ -345,6 +371,26 @@ export function live(path: string) {
   return [
     field,
     syncViewport,
+    // Both sides of a hidden delimiter have the same screen position. Dragging
+    // over just the word should keep its formatting when the word is replaced.
+    EditorState.transactionFilter.of((tr) => {
+      const range = tr.selection?.main
+      if (!range || range.empty || tr.docChanged || !tr.isUserEvent('select.pointer')) return tr
+      const { decorations } = tr.startState.field(field)
+      let { from, to } = range
+      decorations.between(range.from, range.from, (a, b, { spec }) => {
+        if (spec.opensInline) from = range.to <= a + spec.opensInline ? b : a
+        if (spec.closesInline) from = b
+      })
+      decorations.between(range.to, range.to, (a, b, { spec }) => {
+        if (spec.closesInline) to = range.from >= b - spec.closesInline ? a : b
+        if (spec.opensInline) to = a
+      })
+      if (from >= to || (from === range.from && to === range.to)) return tr
+      const selection =
+        range.anchor === range.from ? { anchor: from, head: to } : { anchor: to, head: from }
+      return [tr, { selection }]
+    }),
     // Move across an embedded image or delete it as one unit in live mode.
     EditorView.atomicRanges.of((view) =>
       view.state.field(field).decorations.update({

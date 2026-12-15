@@ -1,7 +1,7 @@
 import { EditorView, WidgetType } from '@codemirror/view'
 import { redo, undo } from '@codemirror/commands'
 import { Table, type MarkdownConfig } from '@lezer/markdown'
-import { editCell, escapeCell, parseTable, writeTable } from './table'
+import { editCell, escapeCell, parseTable, renderCell, writeTable } from './table'
 import { enter } from './widgets'
 
 const maxInlineRows = 80
@@ -158,8 +158,8 @@ export class TableBlock extends WidgetType {
       const bounds = view.scrollDOM.getBoundingClientRect()
       menu.hidden = false
       menu.style.left = Math.max(0, Math.min(x - rect.left, rect.width - menu.offsetWidth)) + 'px'
-      menu.style.top =
-        Math.max(bounds.top + 4, Math.min(y, bounds.bottom - menu.offsetHeight - 4)) - rect.top + 'px'
+      const top = Math.max(bounds.top + 4, Math.min(y, bounds.bottom - menu.offsetHeight - 4))
+      menu.style.top = top - rect.top - root.clientTop + 'px'
     }
     button(
       bar,
@@ -188,33 +188,32 @@ export class TableBlock extends WidgetType {
           : 'left'
         const label = '表格第' + (r ? r - 1 : 0) + '行第' + (c + 1) + '列'
         const valueText = () => values[c].replace(/\\\|/g, '|')
-        const display = windowed ? cell.appendChild(document.createElement('span')) : null
+        const display = cell.appendChild(document.createElement('span'))
+        display.className = 'cell-text'
+        const paint = () => {
+          display.innerHTML = renderCell(valueText())
+        }
+        paint()
         if (!r) addResizeHandle(cell, table)
-        if (display) {
-          display.className = 'cell-text'
-          display.textContent = valueText()
-          cell.setAttribute('aria-colindex', String(c + 1))
-          cell.setAttribute('aria-label', label)
-          cell.tabIndex = -1
-          cell.onfocus = () => edit().focus()
-          cell.oncontextmenu = (event) => {
-            event.preventDefault()
-            cell.focus()
-            showMenu(event.clientX, event.clientY)
-          }
-        } else edit()
+        cell.setAttribute('aria-colindex', String(c + 1))
+        cell.setAttribute('aria-label', label)
+        cell.tabIndex = -1
+        cell.onfocus = () => edit().focus()
+        cell.oncontextmenu = (event) => {
+          event.preventDefault()
+          cell.focus()
+          showMenu(event.clientX, event.clientY)
+        }
 
         function edit() {
           const input = cell.appendChild(document.createElement('input'))
           input.value = valueText()
           input.setAttribute('aria-label', label)
-          if (display) {
-            display.hidden = true
-            input.onblur = () => {
-              display.textContent = valueText()
-              display.hidden = false
-              input.remove()
-            }
+          display.hidden = true
+          input.onblur = () => {
+            paint()
+            display.hidden = false
+            input.remove()
           }
           input.onfocus = () => {
             row = r

@@ -40,7 +40,13 @@ export function IconButton({
   )
 }
 
-export type Action = { name: string; shortcut?: string; run: () => void; checked?: boolean }
+export type Action = {
+  name: string
+  shortcut?: string
+  run: () => void
+  checked?: boolean
+  icon?: LucideIcon
+}
 export function Menu({
   children,
   label,
@@ -71,7 +77,10 @@ export function Menu({
           {items.map((item, i) =>
             item ? (
               <Dropdown.Item key={item.name} onSelect={item.run}>
-                {item.name}
+                <span className="menu-item-main">
+                  {item.icon && <item.icon />}
+                  {item.name}
+                </span>
                 {item.shortcut && <kbd>{item.shortcut}</kbd>}
                 {item.checked && <Check />}
               </Dropdown.Item>

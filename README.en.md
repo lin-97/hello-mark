@@ -1,4 +1,4 @@
-<p align="center">
+﻿<p align="center">
   <img src="src-tauri/icons/128x128.png" width="72" height="72" alt="">
 </p>
 
@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-and-install">Download 1.5.0</a> ·
+  <a href="#download-and-install">Download 1.6.1</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#development">Development</a> ·
@@ -28,20 +28,20 @@
 
 ## Download and install
 
-Choose the [HelloMark 1.5.0](https://github.com/lin-97/hello-mark/releases/tag/v1.5.0) installer for your system. The app interface is in Simplified Chinese.
+Choose the [HelloMark 1.6.1](https://github.com/lin-97/hello-mark/releases/tag/v1.6.1) installer for your system. The app interface is in Simplified Chinese.
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_x64-setup.exe) | Run the installer. |
-| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
-| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_amd64.deb) | Install the package with your system package manager. |
-| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/HelloMark_1.5.0_amd64.AppImage) | Make the file executable and run it. |
+| Windows x64 | [Download EXE](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_x64-setup.exe) | Run the installer. |
+| macOS on Apple silicon | [Download DMG](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_aarch64.dmg) | Open the disk image and drag HelloMark into Applications. |
+| Linux x64 (Debian / Ubuntu) | [Download DEB](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_amd64.deb) | Install the package with your system package manager. |
+| Linux x64 | [Download AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_amd64.AppImage) | Make the file executable and run it. |
 
-Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.5.0/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
+Check your download against the [SHA-256 checksums](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/SHA256SUMS.txt). This release has no publisher signature or macOS notarization. On Windows, setup needs an internet connection if it has to install the WebView2 Runtime.
 
-**macOS**　If macOS reports that 1.1.0 is damaged, download the 1.5.0 DMG and replace HelloMark in Applications. If macOS cannot verify the developer, check the download source and SHA-256, then see [Apple’s guidance](https://support.apple.com/en-us/102445).
+**macOS**　If macOS reports that 1.1.0 is damaged, download the 1.6.1 DMG and replace HelloMark in Applications. If macOS cannot verify the developer, check the download source and SHA-256, then see [Apple’s guidance](https://support.apple.com/en-us/102445).
 
-**Desktop updates** — Install 1.5.0 manually if you use 1.0.0. In 1.1.x, choose More → Check for updates (更多 → 检查更新). Once the download passes signature verification, save your document and choose Install and restart (安装并重启). To disable startup checks, open Settings (设置). [Release guide in Chinese](docs/desktop-updates.md)
+**Desktop updates** — Install 1.6.1 manually if you use 1.0.0. In 1.1.x, choose More → Check for updates (更多 → 检查更新). Once the download passes signature verification, save your document and choose Install and restart (安装并重启). To disable startup checks, open Settings (设置). [Release guide in Chinese](docs/desktop-updates.md)
 
 ## Quick start
 
@@ -139,3 +139,4 @@ Add `[skip package]` to a release merge on `dev` to run checks and leave packagi
 ## License
 
 HelloMark is available under the [MIT License](LICENSE).
+

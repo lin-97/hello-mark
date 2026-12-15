@@ -75,7 +75,7 @@ const themes = [
   { id: 'system', name: '跟随系统', icon: Monitor },
 ] as const
 type Theme = (typeof themes)[number]['id']
-const defaultPrefs = { size: 17, width: 760, leading: 1.75, theme: 'system' as Theme, saveImages: true }
+const defaultPrefs = { size: 15, width: 760, leading: 1.75, theme: 'system' as Theme, saveImages: true }
 const initial = blank()
 type Prompt = { title: string; message: string; actions: Action[] }
 type EditBatch = { before: Text; changes: ChangeSet }

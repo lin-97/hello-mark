@@ -203,7 +203,7 @@ footer {
   font-weight: 550;
   color: var(--muted);
   justify-content: space-between;
-  padding: 0 5px 0 14px;
+  padding: 0 0 0 14px;
   margin-bottom: 4px;
   height: 34px;
 }
@@ -330,7 +330,7 @@ header {
   display: flex;
   flex-direction: column;
   width: clamp(180px, 19cqw, 244px);
-  padding: 37px 16px 20px 0;
+  padding: 37px 16px 20px 16px;
   flex-shrink: 0;
   overflow: auto;
   user-select: none;
@@ -339,7 +339,7 @@ header {
 .outline-title {
   font-size: 13px;
   color: var(--muted);
-  padding: 0 0 11px 16px;
+  padding: 0 0 11px 12px;
 }
 .heading-row {
   position: relative;
@@ -521,13 +521,31 @@ footer svg.lucide {
 .menu [role='menuitem'] {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
+  gap: 16px;
   padding: 0 10px;
   height: 33px;
   border-radius: 6px;
   outline: 0;
   cursor: pointer;
+}
+.menu-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  line-height: 1;
+}
+.menu-item-main > svg.lucide {
+  display: block;
+  width: 16px;
+  height: 16px;
+  color: var(--secondary);
+}
+.menu [role='menuitem'] > kbd,
+.menu [role='menuitem'] > svg.lucide:last-child {
+  margin-left: 0;
+  flex-shrink: 0;
 }
 .menu [data-highlighted] {
   background: var(--hover);

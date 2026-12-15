@@ -14,7 +14,10 @@ export function ContextMenu({ items, children }: { items: Action[]; children: Re
         >
           {items.map((item) => (
             <Context.Item key={item.name} onSelect={item.run}>
-              {item.name}
+              <span className="menu-item-main">
+                {item.icon && <item.icon />}
+                {item.name}
+              </span>
               {item.shortcut && <kbd>{item.shortcut}</kbd>}
             </Context.Item>
           ))}

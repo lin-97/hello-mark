@@ -147,7 +147,7 @@ export function Outline({
           {rows.slice(start, end).map((h, i) => {
             const branch = groups?.get(h.from)
             const collapsed = !!branch && folded.has(branch)
-            const indent = 18 + Math.max(0, h.level - (close ? 1 : 2)) * 12
+            const indent = 28 + Math.max(0, h.level - (close ? 1 : 2)) * 12
             return (
               <div key={h.from} className="heading-row" style={{ height: rowHeight }}>
                 <button

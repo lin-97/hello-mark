@@ -39,7 +39,7 @@
 .editor-area .cm-placeholder {
   color: var(--faint);
 }
-.editor-area .cm-line.md-gap {
+.editor-area .cm-line.md-gap:not(.md-code-line) {
   font-size: 8px;
   line-height: 1.4;
 }
@@ -83,36 +83,31 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.md-InlineCode,
-.md-code-line {
+.md-InlineCode {
   background: var(--subtle);
   font: 0.92em/1.65 var(--mono);
-}
-.md-InlineCode {
   border-radius: 4px;
   padding: 2px 5px;
 }
+.md-code-line,
+.md-code-cap,
+.code-widget pre {
+  background: var(--subtle);
+  font: 0.91em/1.6 var(--mono);
+  letter-spacing: 0;
+}
 .md-code-line {
-  padding: 1px 15px !important;
+  padding: 0 16px !important;
 }
 .md-numbered {
   position: relative;
-  padding-left: 6.2em !important;
 }
 .md-numbered::before {
-  content: attr(data-line);
-  position: absolute;
-  left: 0;
-  width: 5em;
-  text-align: right;
-  color: var(--faint);
-  font-size: 0.9em;
-  user-select: none;
+  display: none;
 }
 .md-code-cap {
-  background: var(--subtle);
   position: relative;
-  line-height: 12px;
+  height: 1.6em;
   z-index: 1;
 }
 .md-list {
@@ -152,35 +147,26 @@
   height: 1em;
   accent-color: var(--text);
 }
+/* CodeMirror measures block boxes without margins when mapping pointer coordinates. */
 .cm-content .code-widget {
-  background: var(--subtle);
-  border-radius: 6px;
   position: relative;
-  margin: 6px 0 8px;
+  border: solid transparent;
+  border-width: 6px 0 8px;
 }
 .code-widget pre {
+  border-radius: 6px;
   margin: 0;
   white-space: pre;
   overflow: auto;
-  padding: 11px 40px 11px 16px;
-  font: 0.91em/1.6 var(--mono);
-  counter-reset: row;
+  /* Reserve exactly one editable fence line above and below the code. */
+  padding: calc(1.6em - 6px) 40px calc(1.6em - 8px) 16px;
   cursor: text;
-  letter-spacing: 0;
 }
 .code-widget pre div {
   min-height: 1.6em;
 }
 .code-widget pre div:before {
-  counter-increment: row;
-  content: counter(row);
-  display: inline-block;
-  width: 14px;
-  margin-right: 24px;
-  text-align: right;
-  color: var(--faint);
-  font-size: 0.9em;
-  user-select: none;
+  display: none;
 }
 
 .syntax-keyword {
@@ -208,10 +194,10 @@
 }
 .copy-code {
   position: absolute;
-  top: 7px;
-  right: 8px;
-  width: 28px;
-  height: 28px;
+  top: 6px;
+  right: 7px;
+  width: 26px;
+  height: 26px;
   color: var(--muted);
   border-radius: 5px;
   background: var(--subtle);
@@ -220,29 +206,37 @@
 .copy-code:after {
   content: '';
   position: absolute;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
-  width: 11px;
-  height: 11px;
-  top: 5px;
+  border: 1.3px solid currentColor;
+  border-radius: 2px;
+  width: 8px;
+  height: 8px;
+  top: 6px;
   left: 10px;
   background: inherit;
 }
 .copy-code:after {
   top: 10px;
-  left: 5px;
+  left: 6px;
 }
 .copy-code.copied:after {
   content: '✓';
   border: none;
-  top: 4px;
+  background: transparent;
+  inset: 0;
+  width: auto;
+  height: auto;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
 }
 .copy-code.copied:before {
   display: none;
 }
 .table-widget {
   position: relative;
-  margin: 5px 0 10px;
+  border: solid transparent;
+  border-width: 5px 0 10px;
   font-size: 0.93em;
 }
 .table-scroll {
@@ -265,13 +259,42 @@
   top: 0;
   z-index: 1;
 }
-.windowed .cell-text:not([hidden]) {
+.table-widget .cell-text:not([hidden]) {
   display: block;
-  padding: 0 15px;
+  padding: 5px 15px;
   overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+.windowed .cell-text:not([hidden]) {
+  padding: 0 15px;
   white-space: pre;
   text-overflow: ellipsis;
-  cursor: text;
+}
+.table-widget .cell-text :is(code, strong, em, del, a) {
+  font: inherit;
+}
+.table-widget .cell-text code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  background: var(--subtle);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.table-widget .cell-text strong {
+  font-weight: 650;
+}
+.table-widget .cell-text em {
+  font-style: italic;
+}
+.table-widget .cell-text del {
+  text-decoration: line-through;
+}
+.table-widget .cell-text a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  pointer-events: none;
 }
 .table-widget table {
   width: 100%;
@@ -451,9 +474,14 @@
 }
 
 .md-toc {
+  position: relative;
+  padding: 14px 0 14px 14px;
+}
+.md-toc::before {
+  content: '';
+  position: absolute;
+  inset: 14px auto 14px 0;
   border-left: 2px solid var(--border);
-  margin: 14px 0;
-  padding-left: 12px;
 }
 .md-toc > div {
   max-height: 300px;
