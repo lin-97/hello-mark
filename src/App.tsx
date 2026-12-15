@@ -40,7 +40,6 @@ import {
   choose,
   blank,
   desktop,
-  harmony,
   loadFile,
   listFolder,
   mac,
@@ -64,10 +63,6 @@ import { ContextMenu } from './ui/Context'
 function loadList(key: string): string[] {
   const ids: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
   return ids.filter((id) => !id.startsWith('guide:'))
-}
-function saveList(key: string, ids: string[]) {
-  // External documents can be reopened only while the picker grant is alive.
-  localStorage.setItem(key, JSON.stringify(harmony ? [] : ids))
 }
 const themes = [
   { id: 'light', name: '浅色', icon: Sun },
@@ -257,7 +252,7 @@ export default function App() {
   }
   async function save(as = false): Promise<boolean> {
     const doc = view.current!.state.doc
-    if (!as && !dirty && (isLocal(file.id) || file.id.startsWith('harmony:'))) {
+    if (!as && !dirty && isLocal(file.id)) {
       notify('已保存')
       return true
     }
@@ -292,7 +287,7 @@ export default function App() {
       setDirty(changed)
       if (!changed) discard()
       if (folder && result.id !== file.id) refreshFolder()
-      notify(desktop || harmony ? '已保存' : '已下载 Markdown 文件')
+      notify(desktop ? '已保存' : '已下载 Markdown 文件')
       return !changed
     } catch (e) {
       if (e === 'EXTERNAL_CHANGE') conflict()
@@ -528,10 +523,10 @@ export default function App() {
     localStorage.setItem('prefs', JSON.stringify(prefs))
   }, [prefs])
   useEffect(() => {
-    saveList('stars', stars)
+    localStorage.setItem('stars', JSON.stringify(stars))
   }, [stars])
   useEffect(() => {
-    saveList('recent', recent)
+    localStorage.setItem('recent', JSON.stringify(recent))
   }, [recent])
   useEffect(() => {
     const title = (dirty ? '• ' : '') + nameOf(file.id) + ' — HelloMark'
@@ -636,14 +631,13 @@ export default function App() {
       if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey) return
       switch (e.key.toLowerCase()) {
         case 'p':
-          if (harmony) return
           output('print')
           break
         case 's':
           void save(e.shiftKey)
           break
         case 'o':
-          if (!harmony || !e.shiftKey) choosePath(e.shiftKey)
+          choosePath(e.shiftKey)
           break
         case 'n':
           newFile()
@@ -696,20 +690,16 @@ export default function App() {
       : []),
     { name: '新建文档', shortcut: mod + 'N', run: newFile },
     { name: '打开文件…', shortcut: mod + 'O', run: () => choosePath() },
-    ...(harmony ? [] : [{ name: '打开文件夹…', shortcut: mod + '⇧O', run: () => choosePath(true) }]),
+    { name: '打开文件夹…', shortcut: mod + '⇧O', run: () => choosePath(true) },
   ]
   const more: (Action | null)[] = [
     ...files,
     null,
     { name: '保存', shortcut: mod + 'S', run: () => save() },
     { name: '另存为…', shortcut: mod + '⇧S', run: () => save(true) },
-    ...(harmony
-      ? []
-      : [
-          { name: '导出 PDF…', run: () => output('pdf') },
-          { name: '导出 HTML…', run: () => output('html') },
-          { name: '打印…', shortcut: mod + 'P', run: () => output('print') },
-        ]),
+    { name: '导出 PDF…', run: () => output('pdf') },
+    { name: '导出 HTML…', run: () => output('html') },
+    { name: '打印…', shortcut: mod + 'P', run: () => output('print') },
     null,
     { name: '源码模式', checked: source, run: () => setSource(!source) },
     {
@@ -754,7 +744,7 @@ export default function App() {
     <Menu
       label="切换主题"
       compact
-      title={'切换主题 · ' + themes[themeIndex].name + (desktop || harmony ? '  ' + mod + '⇧T' : '')}
+      title={'切换主题 · ' + themes[themeIndex].name + (desktop ? '  ' + mod + '⇧T' : '')}
       items={themes.map(({ id, name }) => ({
         name,
         checked: prefs.theme === id,
@@ -831,9 +821,9 @@ export default function App() {
                 </ContextMenu>
                 {!folder && file.id.startsWith('new:') ? (
                   <div className="files">
-                    <button className="open-files" onClick={() => choosePath(!harmony)}>
+                    <button className="open-files" onClick={() => choosePath(true)}>
                       <FolderOpen />
-                      {harmony ? '打开文件' : '打开文件夹'}
+                      打开文件夹
                     </button>
                   </div>
                 ) : (
