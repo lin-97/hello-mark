@@ -1,3 +1,11 @@
+import MarkdownIt from 'markdown-it'
+
+const inline = new MarkdownIt({ html: false, linkify: false })
+
+export function renderCell(text: string) {
+  return inline.renderInline(text)
+}
+
 function cellRanges(row: string) {
   const cells: { from: number; to: number }[] = []
   function add(start: number, end: number) {

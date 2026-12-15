@@ -62,22 +62,12 @@ export class Picture extends WidgetType {
   }
   toDOM(view: EditorView) {
     const image = document.createElement('img')
+    const remote = /^https?:\/\//i.test(this.source)
     image.alt = this.alt || (this.embedded ? '图片' : this.source)
     image.className = 'md-picture'
     image.decoding = 'async'
-    if (this.embedded) {
-      image.loading = 'lazy'
-      image.onload = () => view.requestMeasure()
-      image.src = this.source
-      return image
-    }
-    const size = dimensions.get(this.key)
-    if (size) {
-      image.width = size.width
-      image.height = size.height
-    }
     image.onclick = () => enter(view, view.posAtDOM(image) + 2)
-    image.onload = () => {
+    const remember = () => {
       if (dimensions.size >= 256) dimensions.delete(dimensions.keys().next().value!)
       dimensions.set(this.key, {
         width: image.naturalWidth,
@@ -86,6 +76,28 @@ export class Picture extends WidgetType {
       })
       view.requestMeasure()
     }
+    if (this.embedded) {
+      image.loading = 'lazy'
+      image.onload = remember
+      image.onerror = () => {
+        image.removeAttribute('width')
+        image.removeAttribute('height')
+        image.title = remote ? '无法加载外链图片，单击编辑路径' : '无法读取图片，单击编辑路径'
+      }
+      const size = dimensions.get(this.key)
+      if (size) {
+        image.width = size.width
+        image.height = size.height
+      }
+      image.src = this.source
+      return image
+    }
+    const size = dimensions.get(this.key)
+    if (size) {
+      image.width = size.width
+      image.height = size.height
+    }
+    image.onload = remember
     pending.set(image, () =>
       invoke<ArrayBuffer>('read_image', { document: this.path, source: this.source }).then(
         (data) => {
@@ -103,7 +115,7 @@ export class Picture extends WidgetType {
     return this.path + '\n' + this.source
   }
   get estimatedHeight() {
-    return this.embedded ? 160 : (dimensions.get(this.key)?.displayHeight ?? 160)
+    return dimensions.get(this.key)?.displayHeight ?? 160
   }
   destroy(image: HTMLElement) {
     if (this.embedded) return

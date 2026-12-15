@@ -155,13 +155,20 @@ function decorate(state: EditorState, start: number, end: number, path: string) 
         }
       } else if (name === 'Image') {
         const url = node.getChild('URL')
-        if (url) {
+        if (url && !active(a, b)) {
           const src = doc.sliceString(url.from, url.to)
           const embedded = /^data:image\/(png|jpeg|gif|webp);base64,/i.test(src)
-          if (embedded || (isLocal(path) && !active(a, b) && !src.includes(':'))) {
+          const remote = /^https?:\/\//i.test(src)
+          const local = isLocal(path) && !src.includes(':')
+          if (embedded || remote || local) {
             marks.push(
               Decoration.replace({
-                widget: new Picture(path, src, doc.sliceString(a + 2, url.from - 2), embedded),
+                widget: new Picture(
+                  path,
+                  src,
+                  doc.sliceString(a + 2, url.from - 2),
+                  embedded || remote,
+                ),
               }).range(a, b),
             )
           }
