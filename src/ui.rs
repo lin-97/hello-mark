@@ -532,9 +532,13 @@ impl Render for Editor {
             .when(!self.zen, |s| s.child(status));
         self.root(cx)
             .on_drop(cx.listener(|this, paths: &ExternalPaths, w, cx| {
-                for path in paths.paths().iter().filter(|p| p.is_file()) {
-                    this.open_file(path.clone(), w, cx);
-                }
+                let files = paths
+                    .paths()
+                    .iter()
+                    .filter(|p| p.is_file())
+                    .cloned()
+                    .collect();
+                this.open_files(files, None, w, cx);
             }))
             .relative()
             .size_full()

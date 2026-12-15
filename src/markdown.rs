@@ -1,6 +1,6 @@
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use ropey::Rope;
-use std::{ops::Range, sync::Arc};
+use std::{borrow::Cow, ops::Range, sync::Arc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Face {
@@ -378,15 +378,16 @@ impl Index {
     fn parse_from(text: &Rope, mut i: usize, stop: impl Fn(usize) -> bool) -> Self {
         let mut index = Self::default();
         let len = text.len_lines();
+        // Walk the rope once. Lines wholly inside a chunk borrow its bytes.
+        let mut lines = text.lines_at(i).map(Cow::<str>::from).peekable();
         while i < len && !stop(i) {
-            let raw = line(text, i);
-            if let Some((marker, _)) = fence_info(&raw) {
+            let current = lines.next().unwrap();
+            let raw = current.trim_end_matches(['\r', '\n']);
+            if let Some((marker, _)) = fence_info(raw) {
                 let mut end = i + 1;
-                while end < len {
-                    let s = line(text, end);
-                    if s.trim().starts_with(marker)
-                        && s.trim().bytes().all(|b| b == marker.as_bytes()[0])
-                    {
+                for body in lines.by_ref() {
+                    let s = body.trim();
+                    if s.starts_with(marker) && s.bytes().all(|b| b == marker.as_bytes()[0]) {
                         break;
                     }
                     end += 1;
@@ -422,10 +423,12 @@ impl Index {
                     continue;
                 }
             }
-            if raw.contains('|') && i + 1 < len {
-                let header = columns(&raw);
-                let sep = line(text, i + 1);
-                let rule = columns(&sep);
+            if raw.contains('|')
+                && let Some(next) = lines.peek()
+            {
+                let header = columns(raw);
+                let sep = next.trim_end_matches(['\r', '\n']);
+                let rule = columns(sep);
                 if sep.contains('|')
                     && header.len() == rule.len()
                     && !header.is_empty()
@@ -447,19 +450,28 @@ impl Index {
                         })
                         .collect();
                     let mut weights = vec![5_f32; cols];
+                    let mut measure = |line: &str, ranges: Vec<Range<usize>>| {
+                        for (weight, range) in weights.iter_mut().zip(ranges) {
+                            *weight = weight.max(line[range].chars().take(17).count() as f32);
+                        }
+                    };
+                    measure(raw, header);
+                    lines.next(); // consume the delimiter only after recognizing a table
                     let mut end = i + 2;
-                    while end < len {
-                        let s = line(text, end);
-                        if !s.contains('|') || columns(&s).len() != cols {
+                    while let Some(next) = lines.peek() {
+                        let body = next.trim_end_matches(['\r', '\n']);
+                        if !body.contains('|') {
                             break;
                         }
-                        end += 1;
-                    }
-                    for k in (i..end).take(10).filter(|k| *k != i + 1) {
-                        let s = line(text, k);
-                        for (w, r) in weights.iter_mut().zip(columns(&s)) {
-                            *w = w.max((s[r].chars().count() as f32).min(17.));
+                        let ranges = columns(body);
+                        if ranges.len() != cols {
+                            break;
                         }
+                        if end - i < 10 {
+                            measure(body, ranges);
+                        }
+                        lines.next();
+                        end += 1;
                     }
                     let total: f32 = weights.iter().sum();
                     let widths: Arc<[f32]> = weights.iter().map(|w| w / total).collect();
@@ -478,11 +490,11 @@ impl Index {
                     continue;
                 }
             }
-            let kind = simple(&raw);
+            let kind = simple(raw);
             if let Kind::Heading(level) = kind {
                 index
                     .headings
-                    .push((i, level, kind.cells(&raw).remove(0).text));
+                    .push((i, level, kind.cells(raw).remove(0).text));
             }
             index.rows.push(kind);
             i += 1;

@@ -14,7 +14,7 @@ Rust と GPUI Kit で開発する、執筆に集中できるネイティブ Mark
 
 | 環境 | パッケージ |
 | --- | --- |
-| Apple Silicon Mac | アドホック署名済みアプリの ZIP。Apple の公証は未取得 |
+| Apple Silicon Mac | DMG から「アプリケーション」にドラッグ。ZIP 版も提供。アドホック署名済み、Apple の公証は未取得 |
 | Windows x64 | ポータブル版 EXE の ZIP |
 | Linux x64 | 実行ファイルを含む tar.gz。グラフィカル環境が必要 |
 

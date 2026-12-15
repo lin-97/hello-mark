@@ -14,7 +14,7 @@
 
 | 平台 | 产物 |
 | --- | --- |
-| Apple Silicon Mac | ZIP 内为本地签名的应用，未经 Apple 公证 |
+| Apple Silicon Mac | DMG 可拖入「应用程序」，另提供 ZIP。应用为本地签名，未经 Apple 公证 |
 | Windows x64 | ZIP 内为便携版 EXE |
 | Linux x64 | tar.gz 内为可执行文件，需要图形环境 |
 

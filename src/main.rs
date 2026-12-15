@@ -38,7 +38,7 @@ use gpui::*;
 use highlight::Syntax;
 use layout::Page;
 use markdown::Kind;
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 use unicode_segmentation::UnicodeSegmentation;
 
 gpui::assets::icon_assets!(
@@ -102,6 +102,7 @@ struct Editor {
     docs: Vec<Document>,
     drafts: Option<PathBuf>,
     draft_pending: bool,
+    opening: Option<Task<()>>,
     #[cfg(not(target_os = "macos"))]
     print_preview: Option<tempfile::TempPath>,
     active: usize,
@@ -245,6 +246,7 @@ impl Editor {
             docs,
             drafts,
             draft_pending: false,
+            opening: None,
             #[cfg(not(target_os = "macos"))]
             print_preview: None,
             active: 0,
@@ -274,6 +276,7 @@ impl Editor {
         &self.docs[self.active]
     }
     fn switch(&mut self, index: usize) {
+        self.opening = None;
         self.active = index;
         self.page = Page::default();
         self.outline = UniformListScrollHandle::new();
@@ -287,27 +290,6 @@ impl Editor {
         self.dragging = false;
         self.popup = None;
     }
-    fn open(&mut self, path: PathBuf) -> std::io::Result<()> {
-        let path = std::path::absolute(path)?;
-        if let Some(i) = self
-            .docs
-            .iter()
-            .position(|d| d.path.as_ref() == Some(&path))
-        {
-            self.visit(i);
-            return Ok(());
-        }
-        let raw = fs::read_to_string(&path)?;
-        let name = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_string();
-        let doc = Document::new(name, Some(path), &raw);
-        self.open_document(doc);
-        Ok(())
-    }
-
     fn open_document(&mut self, doc: Document) {
         if self.docs.len() == 1
             && self.doc().path.is_none()
@@ -334,19 +316,7 @@ impl Editor {
                 return;
             };
             let _ = view.update_in(cx, |editor, w, cx| {
-                for path in paths {
-                    if let Err(e) = editor.open(path) {
-                        drop(w.prompt(
-                            PromptLevel::Warning,
-                            "无法打开文档",
-                            Some(&e.to_string()),
-                            &["好"],
-                            cx,
-                        ));
-                        break;
-                    }
-                }
-                editor.changed(w, cx);
+                editor.open_files(paths, None, w, cx);
             });
         })
         .detach();
@@ -565,10 +535,7 @@ impl Editor {
                 }
                 return;
             }
-            UndoEdit | RedoEdit => {
-                d.history(action == RedoEdit);
-                self.page.invalidate(None)
-            }
+            UndoEdit | RedoEdit => self.page.invalidate(d.history(action == RedoEdit)),
             EraseLeft | EraseRight => self.page.invalidate(d.erase(action == EraseRight)),
             InsertTable => self.page.invalidate(d.insert_table()),
             InsertCode => self.page.invalidate(d.insert_code()),
@@ -739,7 +706,7 @@ fn main() {
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
             && (matches!(
                 std::env::var("HELLOMARK_TIMED").as_deref(),
-                Ok("outline" | "navigation" | "tree")
+                Ok("outline" | "navigation" | "tree" | "opening" | "memory")
             ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some()
                 || std::env::var_os("HELLOMARK_VERIFY_OUTPUT").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
@@ -762,15 +729,10 @@ fn main() {
                 ..Default::default()
             },
             move |w, cx| {
-                let view = cx.new(|cx| {
-                    let mut editor = Editor::new(cx);
-                    for path in paths {
-                        if let Err(e) = editor.open(path) {
-                            eprintln!("{e}")
-                        }
-                    }
-                    editor
-                });
+                let view = cx.new(Editor::new);
+                if !paths.is_empty() {
+                    view.update(cx, |editor, cx| editor.open_files(paths, None, w, cx));
+                }
                 w.focus(&view.read(cx).focus.clone(), cx);
                 let weak = view.downgrade();
                 if view.read(cx).prefs.automatic
@@ -789,17 +751,26 @@ fn main() {
                 #[cfg(feature = "verify")]
                 if let Some(dir) = std::env::var_os("HELLOMARK_FIXTURES") {
                     let handle = view.clone();
-                    if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("tree") {
+                    let mode = std::env::var("HELLOMARK_TIMED");
+                    if matches!(mode.as_deref(), Ok("opening" | "memory")) {
+                        verify::opening(
+                            PathBuf::from(dir),
+                            handle,
+                            w,
+                            cx,
+                            mode.as_deref() == Ok("memory"),
+                        );
+                    } else if mode.as_deref() == Ok("tree") {
                         verify::tree(handle, w, cx)
                     } else if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_OUTPUT") {
                         verify::output(PathBuf::from(root), handle, w, cx)
                     } else if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_DRAFTS") {
-                        if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("migration") {
+                        if mode.as_deref() == Ok("migration") {
                             verify::migration(PathBuf::from(root), handle, w, cx)
                         } else {
                             verify::files(PathBuf::from(root), handle, w, cx)
                         }
-                    } else if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("navigation") {
+                    } else if mode.as_deref() == Ok("navigation") {
                         verify::navigation(handle, w, cx);
                     } else if isolated {
                         verify::timed(PathBuf::from(dir), handle, w, cx, true);

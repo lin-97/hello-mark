@@ -2,6 +2,7 @@
 //! are deliberately outside the timed interval.
 use super::*;
 use std::{
+    fs,
     path::Path,
     time::{Duration, Instant},
 };
@@ -640,7 +641,7 @@ pub fn navigation(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
                 view.update(cx, |e, _| {
                     e.workspace
                         .folder(dir.path().to_owned(), vec![a.clone(), b.clone()], vec![]);
-                    e.open(a.clone()).unwrap();
+                    e.open_document(Document::new("A.md".into(), Some(a.clone()), &raw));
                 });
                 draw(w, cx);
                 for _ in 0..32 {
@@ -670,13 +671,23 @@ pub fn navigation(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
             })
             .unwrap();
         search.await;
-        let search = cx
+        let opening = cx
             .update(|w, cx| {
                 draw(w, cx);
                 view.update(cx, |e, cx| {
                     assert_eq!(e.finder.as_ref().unwrap().hits.len(), 2);
                     e.command(Command::GoDown, w, cx);
                     e.command(Command::Newline, w, cx);
+                    assert_eq!(e.doc().path.as_ref(), Some(&a));
+                    e.opening.take().unwrap()
+                })
+            })
+            .unwrap();
+        opening.await;
+        let search = cx
+            .update(|w, cx| {
+                draw(w, cx);
+                view.update(cx, |e, _| {
                     assert_eq!(e.doc().path.as_ref(), Some(&b));
                     assert_eq!(e.doc().selection.head, second.len());
                     assert_eq!(e.doc().copy(), "关键词");
@@ -706,6 +717,29 @@ pub fn navigation(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
             })
             .unwrap();
         search.await;
+        let c = dir.path().join("C.md");
+        fs::write(&c, "第三篇").unwrap();
+        let batch = cx
+            .update(|w, cx| {
+                view.update(cx, |e, cx| {
+                    assert_eq!(e.doc().copy(), "原位编辑");
+                    e.open_files(vec![b.clone(), c.clone(), a.clone()], None, w, cx);
+                    e.opening.take().unwrap()
+                })
+            })
+            .unwrap();
+        batch.await;
+        cx.update(|w, cx| {
+            draw(w, cx);
+            let editor = view.read(cx);
+            assert_eq!(editor.docs.len(), 3);
+            assert_eq!(editor.docs[2].path.as_ref(), Some(&c));
+            assert_eq!(editor.docs[2].raw(0), "第三篇");
+            assert_eq!(editor.doc().path.as_ref(), Some(&a));
+            assert!(editor.doc().dirty());
+            println!("PASS ordered batch open, reuse dirty tab and preserve selection");
+        })
+        .unwrap();
         let large = raw.repeat(85);
         let search = cx
             .update(|w, cx| {
@@ -951,6 +985,110 @@ pub fn migration(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut A
             cx.quit();
         })
         .unwrap();
+    })
+    .detach();
+}
+
+/// Startup is timed by the parent process. Synchronize RSS sampling without
+/// blocking the foreground executor or including it in the edit measurements.
+async fn memory_sample(phase: &'static str, cx: &mut AsyncWindowContext) {
+    println!("rss,{phase}");
+    cx.background_spawn(async {
+        let mut ack = String::new();
+        assert_ne!(std::io::stdin().read_line(&mut ack).unwrap(), 0);
+    })
+    .await;
+}
+
+pub fn opening(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App, memory: bool) {
+    w.spawn(cx, async move |cx| {
+        cx.update(|w, cx| {
+            draw(w, cx);
+            let e = view.read(cx);
+            assert!(e.focus.is_focused(w));
+            assert!(e.doc().text.len_bytes() == 0 && e.page.cursor(e.doc(), 0).is_some());
+            println!("ready,{}", env!("CARGO_PKG_VERSION"));
+        })
+        .unwrap();
+        if memory {
+            cx.background_executor()
+                .timer(Duration::from_secs(30))
+                .await;
+            memory_sample("blank_30s", cx).await;
+        }
+
+        for &size in if memory { &[10][..] } else { &[1, 10][..] } {
+            let path = root.join(format!("open-{size}.md"));
+            cx.update(|w, cx| {
+                // Leave a blank document to return to when the file is closed.
+                view.update(cx, |e, cx| {
+                    if e.docs.len() == 1 {
+                        e.command(Command::NewFile, w, cx);
+                    }
+                });
+                draw(w, cx);
+            })
+            .unwrap();
+            let start = Instant::now();
+            let opening = cx
+                .update(|w, cx| {
+                    view.update(cx, |e, cx| {
+                        e.open_file(path.clone(), w, cx);
+                        e.opening.take().unwrap()
+                    })
+                })
+                .unwrap();
+            let dispatch = start.elapsed().as_micros();
+            opening.await;
+            cx.update(|w, cx| {
+                let draw_start = Instant::now();
+                draw(w, cx);
+                let drawing = draw_start.elapsed().as_micros();
+                let opened = start.elapsed().as_micros();
+                let e = view.read(cx);
+                assert_eq!(e.doc().path.as_ref(), Some(&path));
+                assert_eq!(e.doc().text.len_bytes(), size * 1_000_000);
+                assert!(e.page.has_visible_text(e.doc()));
+                assert!(e.page.cursor(e.doc(), e.doc().selection.head).is_some());
+                println!("us,dispatch_{size}mb,{dispatch}");
+                println!("us,open_{size}mb,{opened}");
+                println!("us,draw_{size}mb,{drawing}");
+            })
+            .unwrap();
+            if memory {
+                memory_sample("open_10mb", cx).await;
+            }
+            cx.update(|w, cx| {
+                let start = Instant::now();
+                view.update(cx, |e, cx| e.replace_text_in_range(None, "测", w, cx));
+                draw(w, cx);
+                println!("us,edit_{size}mb,{}", start.elapsed().as_micros());
+                assert_eq!(view.read(cx).doc().raw(0), "## 测合成样本");
+            })
+            .unwrap();
+            if memory {
+                memory_sample("edited_10mb", cx).await;
+            }
+            cx.update(|w, cx| {
+                let start = Instant::now();
+                view.update(cx, |e, cx| e.command(Command::UndoEdit, w, cx));
+                draw(w, cx);
+                println!("us,undo_{size}mb,{}", start.elapsed().as_micros());
+                let e = view.read(cx);
+                assert_eq!(e.doc().raw(0), "## 合成样本");
+                assert!(!e.doc().dirty());
+                view.update(cx, |e, cx| e.command(Command::CloseFile, w, cx));
+                draw(w, cx);
+                assert!(view.read(cx).doc().path.is_none());
+            })
+            .unwrap();
+        }
+        if memory {
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            memory_sample("closed_3s", cx).await;
+        }
+        println!("opening_pass");
+        cx.update(|_, cx| cx.quit()).unwrap();
     })
     .detach();
 }

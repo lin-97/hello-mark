@@ -214,6 +214,7 @@ fn randomized_structural_edits_match_complete_parse() {
         "```",
         "> 引用",
     ];
+    let original = d.text.clone();
     let mut seed = 773usize;
     for _ in 0..350 {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -225,6 +226,18 @@ fn randomized_structural_edits_match_complete_parse() {
         );
         consistent(&d)
     }
+    let edited = d.text.clone();
+    let edits = d.version;
+    for _ in 0..edits {
+        d.history(false);
+        consistent(&d);
+    }
+    assert_eq!(d.text, original);
+    for _ in 0..edits {
+        d.history(true);
+        consistent(&d);
+    }
+    assert_eq!(d.text, edited);
 }
 
 #[test]
@@ -262,4 +275,63 @@ fn delete_column_keeps_a_bare_table_editable() {
         d.history(false);
         assert_eq!(d.text.to_string(), raw);
     }
+}
+
+#[test]
+fn local_history_updates_heading_and_keeps_selection() {
+    let mut d = doc("# 标题\n\n正文\n## 尾部");
+    let start = d.base(0) + 2;
+    d.selection = Selection {
+        anchor: start + "标题".len(),
+        head: start,
+    };
+    let selection = d.selection;
+    assert_eq!(d.replace(selection.range(), "**新**标题"), Some(0));
+    assert_eq!(d.index.headings[0].2, "新标题");
+    assert_eq!(d.history(false), Some(0));
+    assert_eq!(d.selection, selection);
+    assert_eq!(d.index.headings[0].2, "标题");
+    assert_eq!(d.history(true), Some(0));
+    consistent(&d);
+}
+
+#[test]
+fn multi_line_composition_undo_and_redo_restore_block_boundaries() {
+    let raw = "# 根\n正文\n## 末尾\n";
+    let mut d = doc(raw);
+    let pos = d.base(1);
+    d.replace(pos..pos, "ni");
+    d.marked = Some(pos..pos + 2);
+    d.replace(pos..pos + 2, "新\n- ");
+    d.marked = Some(pos..pos + "新\n- ".len());
+    d.replace(pos..pos + "新\n- ".len(), "## 新\n");
+    consistent(&d);
+    assert_eq!(d.history(false), None);
+    assert_eq!(d.text, raw);
+    consistent(&d);
+    assert_eq!(d.history(true), None);
+    assert_eq!(d.text, "# 根\n## 新\n正文\n## 末尾\n");
+    consistent(&d);
+}
+
+#[test]
+fn streaming_index_keeps_lookahead_at_chunk_and_block_edges() {
+    let raw = format!(
+        "{}\r\n|标题|值|\r\n|---|---|\r\n|甲|乙|\r\n# 后文\r\n~~~ts\n{}\n~~~\n## 结尾\n",
+        "💡".repeat(600),
+        "let x = 1;".repeat(400)
+    );
+    let mut d = doc(&raw);
+    assert_eq!(
+        d.index.headings,
+        [(4, 1, "后文".into()), (8, 2, "结尾".into())]
+    );
+    assert!(d.kind(3).table());
+    assert_eq!(d.index.rows.len(), d.text.len_lines());
+    let at = d.base(2);
+    d.replace(at..at + 1, "x");
+    consistent(&d);
+    d.history(false);
+    consistent(&d);
+    assert_eq!(d.text, raw.as_str());
 }

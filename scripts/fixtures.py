@@ -1,4 +1,4 @@
-"""Rebuild the six synthetic benchmarks outside the application bundle."""
+"""Rebuild the synthetic benchmarks outside the application bundle."""
 
 from pathlib import Path
 
@@ -15,6 +15,12 @@ def build():
     for count, name in [(20, "small"), (350, "mixed")]:
         body = "".join(f"## 节点-{i+1}-目标\n\n{section}" for i in range(count))
         (out / f"{name}.md").write_text(intro + body + "\n\n结尾", encoding="utf-8")
+
+    # Repeat complete sections. Pad to an exact decimal MB with blank lines.
+    chunk = ("## 合成样本\n\n" + section).encode("utf-8")
+    for size in (1, 10):
+        full, tail = divmod(size * 1_000_000, len(chunk))
+        (out / f"open-{size}.md").write_bytes(chunk * full + b"\n" * tail)
 
     for count in (20, 1000):
         body = "| ID | 项目 | 内容 | 状态 | 备注 |\n|--|--|--|--|--|\n"

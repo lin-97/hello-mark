@@ -23,6 +23,37 @@ def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
 
+def checksum(archive):
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    archive.with_name(archive.name + ".sha256").write_text(
+        f"{digest}  {archive.name}\n", encoding="utf-8", newline="\n"
+    )
+    print(archive)
+
+
+def disk_image(bundle, dmg, arch):
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp) / "stage"
+        stage.mkdir()
+        app = f"{APP}.app"
+        run("ditto", bundle, stage / app)
+        (stage / "Applications").symlink_to("/Applications")
+        run("hdiutil", "create", "-quiet", "-ov", "-format", "UDZO", "-volname", APP,
+            "-srcfolder", stage, dmg)
+        run("hdiutil", "verify", "-quiet", dmg)
+        mount = Path(tmp) / "mounted"
+        mount.mkdir()
+        run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount, dmg)
+        try:
+            installed = mount / app
+            run("codesign", "--verify", "--deep", "--strict", installed)
+            run("lipo", installed / "Contents/MacOS" / APP, "-verify_arch", arch)
+            run("cmp", bundle / "Contents/MacOS" / APP, installed / "Contents/MacOS" / APP)
+        finally:
+            run("hdiutil", "detach", "-quiet", mount)
+    checksum(dmg)
+
+
 def macos(binary, archive, version, arch):
     bundle = archive.with_suffix(".app")
     contents = bundle / "Contents"
@@ -56,6 +87,7 @@ def macos(binary, archive, version, arch):
         unpacked = Path(tmp) / bundle.name
         run("codesign", "--verify", "--deep", "--strict", unpacked)
         run("cmp", executable, unpacked / "Contents/MacOS" / APP)
+    disk_image(bundle, archive.with_suffix(".dmg"), arch)
 
 
 def main():
@@ -93,11 +125,7 @@ def main():
         with tarfile.open(archive) as folder:
             if not folder.getmember(filename).mode & 0o111:
                 sys.exit("Missing executable bit in Linux archive")
-    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_name(archive.name + ".sha256").write_text(
-        f"{digest}  {archive.name}\n", encoding="utf-8", newline="\n"
-    )
-    print(archive)
+    checksum(archive)
 
 
 if __name__ == "__main__":
