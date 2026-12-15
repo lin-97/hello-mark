@@ -17,6 +17,7 @@ pub fn button(name: &'static str, p: Palette) -> Stateful<Div> {
         "plus" => "新建文档",
         "search" => "查找",
         "settings-2" => "显示设置",
+        "circle-arrow-up" => "查看预览版更新",
         "maximize" => "进入专注模式",
         "minimize" => "退出专注模式",
         "monitor" | "moon" | "sun" => "切换主题",
@@ -36,7 +37,14 @@ pub fn button(name: &'static str, p: Palette) -> Stateful<Div> {
         .rounded(px(6.))
         .hover(move |s| s.bg(p.active()))
         .cursor_pointer()
-        .child(icon(name, p.muted()))
+        .child(icon(
+            name,
+            if name == "circle-arrow-up" {
+                p.pair(0x246bc5, 0x79b8ff)
+            } else {
+                p.muted()
+            },
+        ))
 }
 pub fn caption(text: &'static str, p: Palette) -> Div {
     div()
@@ -59,7 +67,12 @@ pub fn dragbar() -> Div {
             }
         })
 }
-fn entry(id: usize, label: impl Into<SharedString>, checked: bool, p: Palette) -> Stateful<Div> {
+pub(crate) fn entry(
+    id: usize,
+    label: impl Into<SharedString>,
+    checked: bool,
+    p: Palette,
+) -> Stateful<Div> {
     div()
         .id(("item", id))
         .flex()
@@ -94,6 +107,7 @@ impl Editor {
                 cx.notify()
             }));
         match popup {
+            Popup::File(at, path, dir) => self.file_menu(menu, at, (path, dir), p, w, cx),
             Popup::Context(at) => {
                 use crate::markdown::Kind;
                 use crate::table::{ACTIONS, TableAction};
@@ -212,23 +226,68 @@ impl Editor {
                     }),
                 )
             }
-            Popup::Options => menu.left(px(12.)).bottom(px(49.)).children(
-                [
-                    ("显示大纲", Command::ToggleOutline, self.show_outline),
-                    (
-                        "Markdown 源码",
-                        Command::ToggleSource,
-                        self.doc().source_mode,
-                    ),
-                    ("专注模式", Command::ToggleFocus, self.zen),
-                ]
-                .into_iter()
-                .enumerate()
-                .map(|(i, (label, action, checked))| {
-                    entry(i, label, checked, p)
-                        .on_click(cx.listener(move |this, _, w, cx| this.command(action, w, cx)))
-                }),
-            ),
+            Popup::Options => menu
+                .left(px(12.))
+                .bottom(px(49.))
+                .w(px(190.))
+                .children(
+                    [
+                        ("显示大纲", Command::ToggleOutline, self.show_outline),
+                        (
+                            "Markdown 源码",
+                            Command::ToggleSource,
+                            self.doc().source_mode,
+                        ),
+                        ("专注模式", Command::ToggleFocus, self.zen),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (label, action, checked))| {
+                        entry(i, label, checked, p).on_click(
+                            cx.listener(move |this, _, w, cx| this.command(action, w, cx)),
+                        )
+                    }),
+                )
+                .child(
+                    entry(3, "首存图片到 assets", self.prefs.save_images, p).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.prefs.save_images = !this.prefs.save_images;
+                            this.prefs.save();
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    entry(4, "导入 1.x 数据…", false, p)
+                        .on_click(cx.listener(|this, _, w, cx| this.import_backup(w, cx))),
+                )
+                .child(div().my(px(4.)).h(px(1.)).bg(p.border()))
+                .child(
+                    entry(5, "启动时检查更新", self.prefs.automatic, p).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.prefs.automatic = !this.prefs.automatic;
+                            this.prefs.save();
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    entry(
+                        6,
+                        if self.updates.checking {
+                            "正在检查…"
+                        } else {
+                            "检查预览版更新…"
+                        },
+                        false,
+                        p,
+                    )
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.popup = None;
+                        this.check_updates(true, w, cx);
+                        cx.notify();
+                    })),
+                ),
             Popup::Language(fence, bounds) => {
                 let y = bounds.bottom().min(w.viewport_size().height - px(236.));
                 let current = self.doc().language(fence);
@@ -349,6 +408,12 @@ impl Render for Editor {
         let body = canvas(
             move |bounds, w, cx| {
                 view.update(cx, |this, cx| {
+                    if this.page.style != this.prefs.typography {
+                        this.page.style = this.prefs.typography;
+                        if this.page.width != 0. {
+                            this.page.invalidate(None);
+                        }
+                    }
                     this.page.prepare(
                         &mut this.docs[this.active],
                         &mut this.syntax,
@@ -479,7 +544,7 @@ impl Render for Editor {
             .overflow_hidden()
             .when(!self.zen && self.sidebar, |s| s.child(self.files(p, cx)))
             .child(main)
-            .when_some(self.popup, |s, menu| {
+            .when_some(self.popup.clone(), |s, menu| {
                 s.child(self.popup_menu(menu, p, w, cx))
             })
             .when(self.finder.is_some(), |s| {

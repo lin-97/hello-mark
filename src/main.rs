@@ -8,12 +8,14 @@ mod document;
 mod editing;
 #[cfg(test)]
 mod editing_tests;
+mod file_actions;
 mod files;
 mod heights;
 mod highlight;
 mod input;
 mod layout;
 mod markdown;
+mod migration;
 mod navigation;
 mod output;
 mod paper;
@@ -24,6 +26,7 @@ mod search;
 mod storage;
 mod table;
 mod ui;
+mod updates;
 #[cfg(feature = "verify")]
 mod verify;
 mod workspace;
@@ -52,6 +55,7 @@ gpui::assets::icon_assets!(
         Save,
         Settings2,
         Check,
+        CircleArrowUp,
         ArrowLeft,
         ArrowRight,
         ChevronDown,
@@ -71,8 +75,9 @@ gpui::assets::icon_assets!(
         Copy
     ]
 );
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Popup {
+    File(Point<Pixels>, PathBuf, bool),
     Language(usize, Bounds<Pixels>),
     Theme,
     Options,
@@ -84,8 +89,11 @@ enum Popup {
 #[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Theme {
     #[default]
+    #[serde(alias = "system")]
     System,
+    #[serde(alias = "light")]
     Light,
+    #[serde(alias = "dark")]
     Dark,
 }
 
@@ -103,6 +111,7 @@ struct Editor {
     dragging: bool,
     zen: bool,
     prefs: Preferences,
+    updates: updates::Updates,
     workspace: Workspace,
     finder: Option<Finder>,
     sidebar: bool,
@@ -245,6 +254,7 @@ impl Editor {
             dragging: false,
             zen: false,
             prefs: Preferences::load(),
+            updates: updates::Updates::default(),
             workspace: Workspace {
                 history: vec![0],
                 ..Default::default()
@@ -294,6 +304,11 @@ impl Editor {
             .to_string_lossy()
             .to_string();
         let doc = Document::new(name, Some(path), &raw);
+        self.open_document(doc);
+        Ok(())
+    }
+
+    fn open_document(&mut self, doc: Document) {
         if self.docs.len() == 1
             && self.doc().path.is_none()
             && !self.doc().dirty()
@@ -305,7 +320,6 @@ impl Editor {
             self.docs.push(doc)
         }
         self.visit(self.docs.len() - 1);
-        Ok(())
     }
 
     fn pick_files(&self, window: &Window, cx: &mut Context<Self>) {
@@ -489,13 +503,7 @@ impl Editor {
             OpenFolder => self.choose_folder(action, window, cx),
             ToggleStar => {
                 if let Some(path) = d.path.clone() {
-                    let stars = &mut self.prefs.favorites;
-                    if stars.contains(&path) {
-                        stars.retain(|p| *p != path)
-                    } else {
-                        stars.push(path)
-                    }
-                    self.prefs.save();
+                    self.prefs.toggle_star(path);
                 } else {
                     self.save_file(self.doc().id, false, None, window, cx);
                     return;
@@ -715,7 +723,8 @@ fn main() {
         .map(PathBuf::from)
         .filter(|p| p.is_file())
         .collect();
-    gpui::application().with_assets(Icons).run(move |cx| {
+    let application = gpui::application().with_assets(pictures::Assets);
+    application.run(move |cx| {
         gpui::init(cx);
         bindings(cx);
         menus(cx);
@@ -730,7 +739,7 @@ fn main() {
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
             && (matches!(
                 std::env::var("HELLOMARK_TIMED").as_deref(),
-                Ok("outline" | "navigation")
+                Ok("outline" | "navigation" | "tree")
             ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some()
                 || std::env::var_os("HELLOMARK_VERIFY_OUTPUT").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
@@ -764,6 +773,15 @@ fn main() {
                 });
                 w.focus(&view.read(cx).focus.clone(), cx);
                 let weak = view.downgrade();
+                if view.read(cx).prefs.automatic
+                    && !(cfg!(feature = "verify")
+                        && std::env::var_os("HELLOMARK_FIXTURES").is_some())
+                {
+                    let handle = view.clone();
+                    w.on_next_frame(move |w, cx| {
+                        handle.update(cx, |editor, cx| editor.check_updates(false, w, cx));
+                    });
+                }
                 w.on_window_should_close(cx, move |window, cx| {
                     let _ = weak.update(cx, |editor, cx| editor.close(true, window, cx));
                     false
@@ -771,10 +789,16 @@ fn main() {
                 #[cfg(feature = "verify")]
                 if let Some(dir) = std::env::var_os("HELLOMARK_FIXTURES") {
                     let handle = view.clone();
-                    if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_OUTPUT") {
+                    if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("tree") {
+                        verify::tree(handle, w, cx)
+                    } else if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_OUTPUT") {
                         verify::output(PathBuf::from(root), handle, w, cx)
                     } else if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_DRAFTS") {
-                        verify::files(PathBuf::from(root), handle, w, cx)
+                        if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("migration") {
+                            verify::migration(PathBuf::from(root), handle, w, cx)
+                        } else {
+                            verify::files(PathBuf::from(root), handle, w, cx)
+                        }
                     } else if std::env::var("HELLOMARK_TIMED").as_deref() == Ok("navigation") {
                         verify::navigation(handle, w, cx);
                     } else if isolated {

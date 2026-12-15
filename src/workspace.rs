@@ -12,18 +12,55 @@ use std::{
     time::Duration,
 };
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Typography {
+    pub size: f32,
+    pub leading: f32,
+    pub width: f32,
+}
+
+impl Default for Typography {
+    fn default() -> Self {
+        Self {
+            size: 17.,
+            leading: 29. / 17.,
+            width: 760.,
+        }
+    }
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Preferences {
+    pub typography: Typography,
+    pub save_images: bool,
+    pub automatic: bool,
+    pub imported_draft: Option<String>,
     pub theme: Theme,
     pub recent: Vec<PathBuf>,
     pub favorites: Vec<PathBuf>,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            typography: Typography::default(),
+            save_images: true,
+            automatic: false,
+            imported_draft: None,
+            theme: Theme::System,
+            recent: vec![],
+            favorites: vec![],
+        }
+    }
 }
 
 impl Preferences {
     fn path() -> Option<PathBuf> {
         #[cfg(feature = "verify")]
         if std::env::var_os("HELLOMARK_FIXTURES").is_some() {
-            return None;
+            return std::env::var_os("HELLOMARK_VERIFY_DRAFTS")
+                .map(|dir| PathBuf::from(dir).join("preferences.json"));
         }
         Some(dirs::config_dir()?.join("app.hellomd.desktop.preview/preferences.json"))
     }
@@ -33,18 +70,35 @@ impl Preferences {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default()
     }
+    pub fn persist(&self) -> std::io::Result<()> {
+        let Some(path) = Self::path() else {
+            return Ok(());
+        };
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(tmp.as_file_mut(), self)?;
+        tmp.persist(path)?;
+        Ok(())
+    }
     pub fn save(&self) {
-        let Some(path) = Self::path() else { return };
-        if let Err(e) = fs::create_dir_all(path.parent().unwrap())
-            .and_then(|_| fs::write(path, serde_json::to_vec(self)?))
-        {
+        if let Err(e) = self.persist() {
             eprintln!("Cannot save preferences: {e}");
         }
     }
+    pub fn toggle_star(&mut self, path: PathBuf) {
+        if self.favorites.contains(&path) {
+            self.favorites.retain(|p| *p != path)
+        } else {
+            self.favorites.push(path)
+        }
+        self.save();
+    }
+
     pub fn visit(&mut self, path: PathBuf) {
         self.recent.retain(|p| p != &path);
         self.recent.insert(0, path);
-        self.recent.truncate(20);
+        self.recent.truncate(30);
         self.save();
     }
 }
@@ -53,6 +107,7 @@ impl Preferences {
 pub struct Workspace {
     pub folder: Option<PathBuf>,
     pub paths: Arc<Vec<PathBuf>>,
+    pub directories: Vec<PathBuf>,
     pub tree: Vec<(PathBuf, bool, usize)>,
     pub expanded: HashSet<PathBuf>,
     pub history: Vec<usize>,
@@ -66,7 +121,16 @@ pub fn name(p: &Path) -> String {
         .to_string()
 }
 
-fn scan(root: &Path, files: &mut Vec<PathBuf>) {
+pub fn is_markdown(path: &Path) -> bool {
+    path.extension().is_some_and(|e| {
+        matches!(
+            e.to_string_lossy().to_ascii_lowercase().as_str(),
+            "md" | "markdown" | "mdown"
+        )
+    })
+}
+
+fn scan(root: &Path, files: &mut Vec<PathBuf>, directories: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -80,15 +144,9 @@ fn scan(root: &Path, files: &mut Vec<PathBuf>) {
             continue;
         }
         if kind.is_dir() {
-            scan(&path, files)
-        } else if kind.is_file()
-            && path.extension().is_some_and(|e| {
-                matches!(
-                    e.to_string_lossy().to_ascii_lowercase().as_str(),
-                    "md" | "markdown" | "mdown"
-                )
-            })
-        {
+            directories.push(path.clone());
+            scan(&path, files, directories)
+        } else if kind.is_file() && is_markdown(&path) {
             files.push(path)
         }
     }
@@ -112,22 +170,34 @@ impl Workspace {
             }
         }
         if history.is_empty() {
-            history.push(closed.min(remaining - 1));
+            history.push(closed.min(remaining.saturating_sub(1)));
         }
         self.history = history;
         self.position = position;
         self.history[position]
     }
 
+    pub fn toggle(&mut self, path: &Path) {
+        if !self.expanded.remove(path) {
+            self.expanded.insert(path.to_owned());
+        }
+        self.refresh();
+    }
+
     pub fn refresh(&mut self) {
         self.tree.clear();
         let Some(root) = &self.folder else { return };
         let mut seen = HashSet::new();
-        for path in self.paths.iter() {
+        for (path, is_dir) in self
+            .paths
+            .iter()
+            .map(|p| (p, false))
+            .chain(self.directories.iter().map(|p| (p, true)))
+        {
             let mut prefix = root.clone();
             for (depth, part) in path.strip_prefix(root).unwrap().iter().enumerate() {
                 prefix.push(part);
-                let dir = prefix != *path;
+                let dir = is_dir || prefix != *path;
                 if seen.insert(prefix.clone()) {
                     self.tree.push((prefix.clone(), dir, depth))
                 }
@@ -136,9 +206,11 @@ impl Workspace {
                 }
             }
         }
+        self.tree.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     }
-    pub fn folder(&mut self, root: PathBuf, mut paths: Vec<PathBuf>) {
+    pub fn folder(&mut self, root: PathBuf, mut paths: Vec<PathBuf>, dirs: Vec<PathBuf>) {
         paths.sort();
+        self.directories = dirs;
         self.folder = Some(root);
         self.paths = Arc::new(paths);
         self.expanded.clear();
@@ -216,15 +288,16 @@ impl Editor {
                 return;
             };
             let Some(root) = paths.pop() else { return };
-            let (root, files) = cx
+            let (root, files, dirs) = cx
                 .background_spawn(async move {
                     let mut files = vec![];
-                    scan(&root, &mut files);
-                    (root, files)
+                    let mut dirs = vec![];
+                    scan(&root, &mut files, &mut dirs);
+                    (root, files, dirs)
                 })
                 .await;
             let _ = view.update_in(cx, |this, w, cx| {
-                this.workspace.folder(root, files);
+                this.workspace.folder(root, files, dirs);
                 if action == Command::SearchFolder {
                     this.show_finder(action, w, cx);
                 }
@@ -472,6 +545,7 @@ mod tests {
                 "/docs/a/1.md".into(),
                 "/docs/a/2.md".into(),
             ],
+            vec![],
         );
         assert_eq!(ws.tree.len(), 2);
         ws.expanded.insert("/docs/a".into());

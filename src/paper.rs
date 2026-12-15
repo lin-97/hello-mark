@@ -20,13 +20,7 @@ fn escape(out: &mut String, text: &str) {
 }
 
 fn image_data(url: &str, root: Option<&Path>) -> io::Result<Option<String>> {
-    let mut bytes = if let Some((kind, data)) = url
-        .strip_prefix("data:image/")
-        .and_then(|s| s.split_once(";base64,"))
-    {
-        if !matches!(kind, "png" | "jpeg" | "gif" | "webp" | "bmp" | "tiff") {
-            return Ok(None);
-        }
+    let mut bytes = if let Some(data) = pictures::inline_data(url) {
         BASE64_STANDARD.decode(data).map_err(io::Error::other)?
     } else {
         let Some(relative) = pictures::local_path(url) else {

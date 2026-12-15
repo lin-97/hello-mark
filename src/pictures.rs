@@ -1,4 +1,5 @@
 use crate::{Editor, document::Document, storage};
+use base64::prelude::*;
 use gpui::{App, AppContext, ClipboardEntry, ClipboardItem, Context, PromptLevel, Window};
 use percent_encoding::percent_decode_str;
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -41,13 +42,37 @@ fn supported(path: &Path) -> bool {
     })
 }
 
-pub fn resolve(doc: &Document, src: &str) -> Option<PathBuf> {
+// GPUI decodes embedded images on its asset executor, as it does for local files.
+pub struct Assets;
+
+impl gpui::AssetSource for Assets {
+    fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
+        if let Some(data) = inline_data(path) {
+            return Ok(Some(BASE64_STANDARD.decode(data)?.into()));
+        }
+        crate::Icons.load(path)
+    }
+
+    fn list(&self, path: &str) -> gpui::Result<Vec<gpui::SharedString>> {
+        crate::Icons.list(path)
+    }
+}
+
+pub fn inline_data(src: &str) -> Option<&str> {
+    let (kind, data) = src.strip_prefix("data:image/")?.split_once(";base64,")?;
+    matches!(kind, "png" | "jpeg" | "gif" | "webp" | "bmp" | "tiff").then_some(data)
+}
+
+pub fn resolve(doc: &Document, src: &str) -> Option<gpui::Resource> {
+    if inline_data(src).is_some() {
+        return Some(gpui::Resource::Embedded(src.to_owned().into()));
+    }
     let path = local_path(src)?;
     if path.is_absolute() {
-        return Some(path);
+        return Some(path.into());
     }
     let root = base(doc.path.as_deref(), doc.id, storage::draft_dir().as_deref())?;
-    Some(root.join(path))
+    Some(root.join(path).into())
 }
 
 fn put(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -81,6 +106,17 @@ fn extension(bytes: &[u8]) -> io::Result<&'static str> {
     }
 }
 
+fn inline(bytes: &[u8]) -> io::Result<String> {
+    extension(bytes)?;
+    let mime = image::guess_format(bytes)
+        .map_err(io::Error::other)?
+        .to_mime_type();
+    Ok(format!(
+        "![图片](data:{mime};base64,{})",
+        BASE64_STANDARD.encode(bytes)
+    ))
+}
+
 pub fn store(folder: &Path, bytes: &[u8]) -> io::Result<String> {
     let ext = extension(bytes)?;
     let hash = blake3::hash(bytes).to_hex();
@@ -105,7 +141,9 @@ pub fn copy_references(text: &Rope, from: &Path, to: &Path, untitled: bool) -> i
             continue;
         };
         if path.is_absolute()
-            || (untitled && !dest_url.starts_with("assets/hellomark-"))
+            || (untitled
+                && !dest_url.starts_with("assets/hellomark-")
+                && !from.join(&path).is_file())
             || !copied.insert(path.clone())
         {
             continue;
@@ -176,14 +214,22 @@ impl Editor {
         } else {
             d.eol(d.row())
         };
+        let embed = d.path.is_none() && !self.prefs.save_images;
         let task = cx.background_spawn(async move {
+            let link = |bytes: &[u8]| {
+                if embed {
+                    inline(bytes)
+                } else {
+                    store(&folder, bytes)
+                }
+            };
             let mut links = vec![];
             for entry in item.into_entries() {
                 match entry {
-                    ClipboardEntry::Image(image) => links.push(store(&folder, image.bytes())?),
+                    ClipboardEntry::Image(image) => links.push(link(image.bytes())?),
                     ClipboardEntry::ExternalPaths(paths) => {
                         for path in paths.0.iter().filter(|p| supported(p)) {
-                            links.push(store(&folder, &fs::read(path)?)?);
+                            links.push(link(&fs::read(path)?)?);
                         }
                     }
                     _ => {}
