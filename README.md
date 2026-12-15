@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#下载与安装">下载 1.6.0</a> ·
+  <a href="#下载与安装">下载 1.6.1</a> ·
   <a href="#试写一篇笔记">上手试写</a> ·
   <a href="#快捷键">快捷键</a> ·
   <a href="#本地开发">本地开发</a> ·
@@ -28,20 +28,20 @@
 
 ## 下载与安装
 
-选择适合你电脑的 [HelloMark 1.6.0](https://github.com/lin-97/hello-mark/releases/tag/v1.6.0) 安装包。应用界面使用简体中文。
+选择适合你电脑的 [HelloMark 1.6.1](https://github.com/lin-97/hello-mark/releases/tag/v1.6.1) 安装包。应用界面使用简体中文。
 
 | 系统 | 下载 | 安装方法 |
 | --- | --- | --- |
-| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_x64-setup.exe) | 运行安装程序 |
-| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
-| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_amd64.deb) | 用系统的软件包管理器安装 |
-| Linux x64 | [下载 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_amd64.AppImage) | 赋予文件执行权限后运行 |
+| Windows x64 | [下载 EXE](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_x64-setup.exe) | 运行安装程序 |
+| macOS Apple Silicon | [下载 DMG](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_aarch64.dmg) | 打开磁盘映像，将 HelloMark 拖到「应用程序」 |
+| Linux x64（Debian / Ubuntu） | [下载 DEB](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_amd64.deb) | 用系统的软件包管理器安装 |
+| Linux x64 | [下载 AppImage](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_amd64.AppImage) | 赋予文件执行权限后运行 |
 
-可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
+可用 [SHA-256 校验文件](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/SHA256SUMS.txt) 核对下载内容。本版未使用发布者证书签名，也未通过 macOS 公证。Windows 若缺少 WebView2 Runtime，首次安装需要联网。
 
-**macOS**　如果 1.1.0 显示“已损坏”，请下载 1.6.0 的 DMG，替换「应用程序」里的 HelloMark。若系统仍提示无法验证开发者，请核对下载来源和 SHA-256，参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
+**macOS**　如果 1.1.0 显示“已损坏”，请下载 1.6.1 的 DMG，替换「应用程序」里的 HelloMark。若系统仍提示无法验证开发者，请核对下载来源和 SHA-256，参阅 [Apple 的打开说明](https://support.apple.com/zh-cn/102445)。
 
-**桌面更新**　1.0.0 用户请手动安装 1.6.0。使用 1.1.x 时，可从「更多 → 检查更新」升级。下载并通过签名校验后，保存文档再选择「安装并重启」。可在「设置」关闭启动时自动检查。[发布维护说明](docs/desktop-updates.md)
+**桌面更新**　1.0.0 用户请手动安装 1.6.1。使用 1.1.x 时，可从「更多 → 检查更新」升级。下载并通过签名校验后，保存文档再选择「安装并重启」。可在「设置」关闭启动时自动检查。[发布维护说明](docs/desktop-updates.md)
 
 ## 试写一篇笔记
 

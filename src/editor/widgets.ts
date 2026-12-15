@@ -176,7 +176,16 @@ export class CodeBlock extends WidgetType {
     let pos = this.start
     const addLine = (start: number) => {
       const line = code.appendChild(document.createElement('div'))
-      line.onclick = () => enter(view, view.posAtDOM(block) + start)
+      line.onclick = () => {
+        const selection = window.getSelection()
+        if (!selection?.isCollapsed || !selection.focusNode || !line.contains(selection.focusNode))
+          return
+        // A highlighted line can span several tokens. Count from the line start.
+        const prefix = document.createRange()
+        prefix.setStart(line, 0)
+        prefix.setEnd(selection.focusNode, selection.focusOffset)
+        enter(view, view.posAtDOM(block) + start + prefix.toString().length)
+      }
       return line
     }
     let row = addLine(pos)

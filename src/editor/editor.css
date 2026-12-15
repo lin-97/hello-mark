@@ -39,7 +39,7 @@
 .editor-area .cm-placeholder {
   color: var(--faint);
 }
-.editor-area .cm-line.md-gap {
+.editor-area .cm-line.md-gap:not(.md-code-line) {
   font-size: 8px;
   line-height: 1.4;
 }
@@ -83,17 +83,21 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.md-InlineCode,
-.md-code-line {
+.md-InlineCode {
   background: var(--subtle);
   font: 0.92em/1.65 var(--mono);
-}
-.md-InlineCode {
   border-radius: 4px;
   padding: 2px 5px;
 }
+.md-code-line,
+.md-code-cap,
+.code-widget pre {
+  background: var(--subtle);
+  font: 0.91em/1.6 var(--mono);
+  letter-spacing: 0;
+}
 .md-code-line {
-  padding: 1px 15px !important;
+  padding: 0 16px !important;
 }
 .md-numbered {
   position: relative;
@@ -102,9 +106,8 @@
   display: none;
 }
 .md-code-cap {
-  background: var(--subtle);
   position: relative;
-  line-height: 12px;
+  height: 1.6em;
   z-index: 1;
 }
 .md-list {
@@ -144,20 +147,20 @@
   height: 1em;
   accent-color: var(--text);
 }
+/* CodeMirror measures block boxes without margins when mapping pointer coordinates. */
 .cm-content .code-widget {
-  background: var(--subtle);
-  border-radius: 6px;
   position: relative;
-  margin: 6px 0 8px;
+  border: solid transparent;
+  border-width: 6px 0 8px;
 }
 .code-widget pre {
+  border-radius: 6px;
   margin: 0;
   white-space: pre;
   overflow: auto;
-  padding: 11px 40px 11px 16px;
-  font: 0.91em/1.6 var(--mono);
+  /* Reserve exactly one editable fence line above and below the code. */
+  padding: calc(1.6em - 6px) 40px calc(1.6em - 8px) 16px;
   cursor: text;
-  letter-spacing: 0;
 }
 .code-widget pre div {
   min-height: 1.6em;
@@ -232,7 +235,8 @@
 }
 .table-widget {
   position: relative;
-  margin: 5px 0 10px;
+  border: solid transparent;
+  border-width: 5px 0 10px;
   font-size: 0.93em;
 }
 .table-scroll {
@@ -470,9 +474,14 @@
 }
 
 .md-toc {
+  position: relative;
+  padding: 14px 0 14px 14px;
+}
+.md-toc::before {
+  content: '';
+  position: absolute;
+  inset: 14px auto 14px 0;
   border-left: 2px solid var(--border);
-  margin: 14px 0;
-  padding-left: 12px;
 }
 .md-toc > div {
   max-height: 300px;

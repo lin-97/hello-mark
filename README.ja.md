@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <a href="#ダウンロードとインストール">1.6.0 をダウンロード</a> ·
+  <a href="#ダウンロードとインストール">1.6.1 をダウンロード</a> ·
   <a href="#使い方">使い方</a> ·
   <a href="#キーボードショートカット">ショートカット</a> ·
   <a href="#開発環境">開発環境</a> ·
@@ -28,20 +28,20 @@
 
 ## ダウンロードとインストール
 
-お使いの環境に合った [HelloMark 1.6.0](https://github.com/lin-97/hello-mark/releases/tag/v1.6.0) のインストーラーを選んでください。アプリの表示言語は簡体字中国語です。
+お使いの環境に合った [HelloMark 1.6.1](https://github.com/lin-97/hello-mark/releases/tag/v1.6.1) のインストーラーを選んでください。アプリの表示言語は簡体字中国語です。
 
 | 環境 | ダウンロード | インストール方法 |
 | --- | --- | --- |
-| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_x64-setup.exe) | インストーラーを実行します。 |
-| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
-| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_amd64.deb) | パッケージマネージャーでインストールします。 |
-| Linux x64 | [AppImage をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/HelloMark_1.6.0_amd64.AppImage) | ファイルに実行権限を付与して起動します。 |
+| Windows x64 | [EXE をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_x64-setup.exe) | インストーラーを実行します。 |
+| macOS（Apple シリコン） | [DMG をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_aarch64.dmg) | ディスクイメージを開き、HelloMark を「アプリケーション」にドラッグします。 |
+| Linux x64（Debian / Ubuntu） | [DEB をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_amd64.deb) | パッケージマネージャーでインストールします。 |
+| Linux x64 | [AppImage をダウンロード](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/HelloMark_1.6.1_amd64.AppImage) | ファイルに実行権限を付与して起動します。 |
 
-[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.6.0/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
+[SHA-256 チェックサム](https://github.com/lin-97/hello-mark/releases/download/v1.6.1/SHA256SUMS.txt) でダウンロードしたファイルを確認できます。このバージョンには発行元の証明書による署名がなく、macOS の公証も受けていません。Windows で WebView2 Runtime が未導入の場合、初回インストールにはインターネット接続が必要です。
 
-**macOS**　1.1.0 が「壊れている」と表示された場合は、1.6.0 の DMG をダウンロードして「アプリケーション」内の HelloMark を置き換えてください。開発元を確認できない場合は、配布元と SHA-256 を確認し、[Apple の案内](https://support.apple.com/ja-jp/102445)をご覧ください。
+**macOS**　1.1.0 が「壊れている」と表示された場合は、1.6.1 の DMG をダウンロードして「アプリケーション」内の HelloMark を置き換えてください。開発元を確認できない場合は、配布元と SHA-256 を確認し、[Apple の案内](https://support.apple.com/ja-jp/102445)をご覧ください。
 
-**デスクトップ版の更新**　1.0.0 をお使いの場合は、1.6.0 を手動でインストールしてください。1.1.x では「更多 → 检查更新」から更新できます。ダウンロードと署名検証が終わったら文書を保存し、「安装并重启」を選びます。起動時の自動確認は「设置」で無効にできます。[リリース手順（中国語）](docs/desktop-updates.md)
+**デスクトップ版の更新**　1.0.0 をお使いの場合は、1.6.1 を手動でインストールしてください。1.1.x では「更多 → 检查更新」から更新できます。ダウンロードと署名検証が終わったら文書を保存し、「安装并重启」を選びます。起動時の自動確認は「设置」で無効にできます。[リリース手順（中国語）](docs/desktop-updates.md)
 
 ## 使い方
 

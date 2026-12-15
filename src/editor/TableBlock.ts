@@ -158,8 +158,8 @@ export class TableBlock extends WidgetType {
       const bounds = view.scrollDOM.getBoundingClientRect()
       menu.hidden = false
       menu.style.left = Math.max(0, Math.min(x - rect.left, rect.width - menu.offsetWidth)) + 'px'
-      menu.style.top =
-        Math.max(bounds.top + 4, Math.min(y, bounds.bottom - menu.offsetHeight - 4)) - rect.top + 'px'
+      const top = Math.max(bounds.top + 4, Math.min(y, bounds.bottom - menu.offsetHeight - 4))
+      menu.style.top = top - rect.top - root.clientTop + 'px'
     }
     button(
       bar,
