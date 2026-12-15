@@ -21,8 +21,18 @@ impl Selection {
     }
 }
 
+// Both versions of an edit have the same untouched prefix and suffix.
+// Count rows from the ends so undo and redo can share one description.
+#[derive(Clone, Copy)]
+struct EditRows {
+    first: usize,
+    trailing: usize,
+    inline: bool,
+}
+
 #[derive(Clone)]
 struct Snapshot {
+    edit: EditRows,
     text: Rope,
     selection: Selection,
     version: u64,
@@ -160,33 +170,51 @@ impl Document {
         convert(range.start)..convert(range.end)
     }
 
-    fn snapshot(&self) -> Snapshot {
+    fn snapshot(&self, edit: EditRows) -> Snapshot {
         Snapshot {
+            edit,
             text: self.text.clone(),
             selection: self.selection,
             version: self.version,
             count: self.count,
         }
     }
-    pub fn history(&mut self, redo: bool) {
-        let current = self.snapshot();
+
+    fn refresh_heading(&mut self, row: usize, raw: &str) {
+        let kind = &self.index.rows[row];
+        if matches!(kind, Kind::Heading(_)) {
+            let i = self.index.headings.partition_point(|h| h.0 < row);
+            self.index.headings[i].2 = kind.cells(raw).remove(0).text;
+        }
+    }
+
+    pub fn history(&mut self, redo: bool) -> Option<usize> {
         let prior = if redo {
             self.redo.pop()
         } else {
             self.undo.pop()
-        };
-        if let Some(s) = prior {
-            if redo {
-                self.undo.push(current)
-            } else {
-                self.redo.push(current)
+        }?;
+        let edit = prior.edit;
+        let current = self.snapshot(edit);
+        if redo {
+            self.undo.push(current)
+        } else {
+            self.redo.push(current)
+        }
+        self.text = prior.text;
+        self.selection = prior.selection;
+        self.version = prior.version;
+        self.marked = None;
+        self.count = prior.count;
+        if edit.inline {
+            if matches!(self.index.rows[edit.first], Kind::Heading(_)) {
+                self.refresh_heading(edit.first, &self.raw(edit.first));
             }
-            self.text = s.text;
-            self.selection = s.selection;
-            self.version = s.version;
-            self.marked = None;
-            self.index = Index::build(&self.text);
-            self.count = s.count;
+            Some(edit.first)
+        } else {
+            let old_end = self.index.rows.len() - 1 - edit.trailing;
+            self.index.update(&self.text, edit.first, old_end);
+            None
         }
     }
 
@@ -213,12 +241,23 @@ impl Document {
             self.selection = Selection::at(range.end);
             return Some(row);
         }
+        let trailing = self.text.len_lines() - old_end - 1;
         if self.marked.take().is_none() {
-            self.undo.push(self.snapshot());
+            self.undo.push(self.snapshot(EditRows {
+                first: row,
+                trailing,
+                inline: true,
+            }));
             if self.undo.len() > 500 {
                 self.undo.remove(0);
             }
             self.redo.clear();
+        } else if let Some(step) = self.undo.last_mut() {
+            // IME replacements are one undo group even when the marked
+            // text grows across a newline.
+            step.edit.inline &= step.edit.first == row;
+            step.edit.first = step.edit.first.min(row);
+            step.edit.trailing = step.edit.trailing.min(trailing);
         }
         let a = self.text.byte_to_char(range.start);
         let b = self.text.byte_to_char(range.end);
@@ -237,20 +276,19 @@ impl Document {
                     raw.contains('|') && columns(&raw).len() == widths.len()
                 }
                 kind => {
-                    let stable = *kind == simple(&raw)
+                    *kind == simple(&raw)
                         && !raw.contains('|')
                         && !old.contains('|')
-                        && fence_info(&raw).is_none();
-                    if stable && matches!(kind, Kind::Heading(_)) {
-                        let i = self.index.headings.partition_point(|h| h.0 < row);
-                        self.index.headings[i].2 = kind.cells(&raw).remove(0).text;
-                    }
-                    stable
+                        && fence_info(&raw).is_none()
                 }
             };
             if local {
+                self.refresh_heading(row, &raw);
                 return Some(row);
             }
+        }
+        if let Some(step) = self.undo.last_mut() {
+            step.edit.inline = false;
         }
         self.index.update(&self.text, row, old_end);
         None

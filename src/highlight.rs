@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use crate::{document::Document, markdown::Kind};
+use std::collections::{HashMap, HashSet};
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 pub const LANGUAGES: [(&str, &str); 6] = [
@@ -37,7 +38,7 @@ pub(crate) const TOKENS: [&str; 12] = [
 
 #[derive(Default)]
 pub struct Syntax {
-    configs: HashMap<String, HighlightConfiguration>,
+    pub(crate) configs: HashMap<String, HighlightConfiguration>,
     highlighter: Highlighter,
 }
 
@@ -75,6 +76,35 @@ impl Syntax {
         Some(config)
     }
 
+    // Compile only the grammars likely to be needed for the first draw.
+    // Other code blocks still initialize lazily when they scroll into view.
+    pub fn prepare_visible(
+        doc: &Document,
+        mut height: f32,
+        mut loaded: HashSet<String>,
+    ) -> Vec<(String, HighlightConfiguration)> {
+        let mut configs = Vec::new();
+        for kind in &doc.index.rows {
+            if height <= 0. {
+                break;
+            }
+            height -= kind.estimate();
+            if let Kind::Code {
+                first: true, fence, ..
+            } = kind
+            {
+                let lang = doc.language(*fence).to_ascii_lowercase();
+                let name = canonical(&lang);
+                if loaded.insert(name.to_owned())
+                    && let Some(config) = Self::config(name)
+                {
+                    configs.push((name.to_owned(), config));
+                }
+            }
+        }
+        configs
+    }
+
     pub fn spans(&mut self, language: &str, src: &str) -> Option<Vec<(usize, Option<usize>)>> {
         let lower = language.to_ascii_lowercase();
         let name = canonical(&lower);
@@ -105,6 +135,17 @@ impl Syntax {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prepare_only_uncached_languages_near_the_top() {
+        let raw = "```Python\npass\n```\n```py\npass\n```\n```js\n0\n```\n".to_owned()
+            + &"text\n".repeat(50)
+            + "```ts\n1\n```";
+        let doc = Document::new(String::new(), None, &raw);
+        let prepared = Syntax::prepare_visible(&doc, 800., HashSet::from(["js".into()]));
+        assert_eq!(prepared.len(), 1);
+        assert_eq!(prepared[0].0, "py");
+    }
+
     #[test]
     fn palettes() {
         let mut s = Syntax::default();

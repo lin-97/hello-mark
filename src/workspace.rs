@@ -1,5 +1,5 @@
 use crate::{
-    Command, Editor, Theme,
+    Command, Editor, Syntax, Theme,
     document::{Document, Selection},
     search,
 };
@@ -307,17 +307,123 @@ impl Editor {
         .detach()
     }
     pub fn open_file(&mut self, path: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
-        if let Err(e) = self.open(path) {
-            drop(w.prompt(
-                PromptLevel::Warning,
-                "无法打开文档",
-                Some(&e.to_string()),
-                &["好"],
-                cx,
-            ));
-        }
-        self.changed(w, cx);
+        self.open_files(vec![path], None, w, cx)
     }
+
+    pub fn open_files(
+        &mut self,
+        paths: Vec<PathBuf>,
+        hit: Option<(usize, usize, String)>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        // A later file request supersedes an unfinished one. Open tabs always
+        // reuse their live document, including unsaved edits and undo history.
+        self.opening = None;
+        if let [path] = paths.as_slice()
+            && let Some(i) = self
+                .docs
+                .iter()
+                .position(|doc| doc.path.as_ref() == Some(path))
+        {
+            self.visit(i);
+            if let Some((row, column, query)) = hit {
+                self.select_match(row, column, &query);
+            }
+            self.changed(w, cx);
+            return;
+        }
+        let opened: HashSet<PathBuf> = self
+            .docs
+            .iter()
+            .filter_map(|doc| doc.path.clone())
+            .collect();
+        let loaded = self.syntax.configs.keys().cloned().collect();
+        let height = f32::from(w.viewport_size().height);
+        let prepare_top = hit.is_none();
+        let task = cx.background_spawn(async move {
+            let files = paths
+                .into_iter()
+                .map(|path| {
+                    let path = std::path::absolute(path)?;
+                    let document = if opened.contains(&path) {
+                        None
+                    } else {
+                        let raw = fs::read_to_string(&path)?;
+                        Some(Document::new(name(&path), Some(path.clone()), &raw))
+                    };
+                    Ok::<_, std::io::Error>((path, document))
+                })
+                .collect::<Vec<_>>();
+            let configs = match files.last() {
+                Some(Ok((_, Some(doc)))) if prepare_top => {
+                    Syntax::prepare_visible(doc, height, loaded)
+                }
+                _ => Vec::new(),
+            };
+            (files, configs)
+        });
+        self.opening = Some(cx.spawn_in(w, async move |view, cx| {
+            let (files, configs) = task.await;
+            let _ = view.update_in(cx, |editor, w, cx| {
+                editor.syntax.configs.extend(configs);
+                for file in files {
+                    match file {
+                        Ok((path, doc)) => {
+                            if let Some(i) = editor
+                                .docs
+                                .iter()
+                                .position(|d| d.path.as_ref() == Some(&path))
+                            {
+                                editor.visit(i);
+                            } else if let Some(doc) = doc {
+                                editor.open_document(doc);
+                            }
+                            if let Some((row, column, query)) = &hit {
+                                editor.select_match(*row, *column, query);
+                            }
+                        }
+                        Err(err) => {
+                            drop(w.prompt(
+                                PromptLevel::Warning,
+                                "无法打开文档",
+                                Some(&err.to_string()),
+                                &["好"],
+                                cx,
+                            ));
+                            break;
+                        }
+                    }
+                }
+                editor.changed(w, cx);
+            });
+        }));
+    }
+
+    fn select_match(&mut self, row: usize, column: usize, query: &str) {
+        let doc = &mut self.docs[self.active];
+        if row < doc.index.rows.len()
+            && doc
+                .raw(row)
+                .get(column..)
+                .is_some_and(|s| s.starts_with(query))
+        {
+            let start = doc.base(row) + column;
+            doc.navigate(start, false);
+            doc.navigate(start + query.len(), true);
+            self.page.jump = None;
+            self.page.reveal = true;
+            let section = doc.index.headings.partition_point(|h| h.0 <= row);
+            if section > 0 {
+                self.outline
+                    .scroll_to_item(section - 1, ScrollStrategy::Center);
+            }
+        }
+    }
+
     pub fn show_finder(&mut self, mode: Command, w: &Window, cx: &mut Context<Self>) {
         let mut query = Document::new(String::new(), None, "");
         query.source_mode = true;
@@ -461,30 +567,10 @@ impl Editor {
                 path, row, column, ..
             } => {
                 if let Some(path) = path {
-                    self.open_file(path.clone(), w, cx);
-                    if self.doc().path.as_ref() != Some(&path) {
-                        return;
-                    }
+                    self.open_files(vec![path], Some((row, column, q)), w, cx);
+                    return;
                 }
-                if row < self.doc().index.rows.len()
-                    && self
-                        .doc()
-                        .raw(row)
-                        .get(column..)
-                        .is_some_and(|s| s.starts_with(&q))
-                {
-                    let start = self.doc().base(row) + column;
-                    let doc = &mut self.docs[self.active];
-                    doc.navigate(start, false);
-                    doc.navigate(start + q.len(), true);
-                    self.page.jump = None;
-                    self.page.reveal = true;
-                    let section = doc.index.headings.partition_point(|h| h.0 <= row);
-                    if section > 0 {
-                        self.outline
-                            .scroll_to_item(section - 1, ScrollStrategy::Center);
-                    }
-                }
+                self.select_match(row, column, &q);
             }
         }
         self.changed(w, cx);

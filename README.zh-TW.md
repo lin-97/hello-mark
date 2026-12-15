@@ -14,7 +14,7 @@
 
 | 平台 | 產物 |
 | --- | --- |
-| Apple Silicon Mac | ZIP 內為本機簽署的應用程式，未經 Apple 公證 |
+| Apple Silicon Mac | 開啟 DMG 後拖至「應用程式」，另提供 ZIP。應用程式由本機簽署，未經 Apple 公證 |
 | Windows x64 | ZIP 內為免安裝 EXE |
 | Linux x64 | tar.gz 內為執行檔，需要圖形環境 |
 

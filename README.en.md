@@ -14,7 +14,7 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 
 | Platform | Package |
 | --- | --- |
-| Apple Silicon Mac | ZIP with an ad hoc signed app, without Apple notarization |
+| Apple Silicon Mac | Drag the app from the DMG to Applications, or use the ZIP. Both are ad hoc signed and lack Apple notarization |
 | Windows x64 | ZIP with a portable EXE |
 | Linux x64 | tar.gz with a native executable for graphical desktops |
 
