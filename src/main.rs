@@ -748,7 +748,14 @@ fn main() {
         } else {
             800.
         };
-        let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
+        let viewport = size(px(width), px(height));
+        // Bounds::centered clips to the physical work area. Windows CI has
+        // a 752 × 511 desktop, too small to see both the table and its footer.
+        let bounds = if isolated {
+            Bounds::new(Point::default(), viewport)
+        } else {
+            Bounds::centered(None, viewport, cx)
+        };
         cx.open_window(
             WindowOptions {
                 focus: !isolated,
