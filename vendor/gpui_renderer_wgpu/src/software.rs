@@ -141,7 +141,10 @@ impl Renderer {
     }
 
     pub fn needs_redraw(&mut self) -> bool {
-        matches!(&mut self.0, Backend::Hardware(gpu) if gpu.needs_redraw())
+        match &mut self.0 {
+            Backend::Hardware(gpu) => gpu.needs_redraw(),
+            Backend::Software(_) => false,
+        }
     }
 }
 
