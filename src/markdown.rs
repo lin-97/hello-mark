@@ -58,6 +58,7 @@ impl Cell {
         // parser from interpreting a cell as a heading, list or fence.
         let input = format!("x {raw} x");
         let mut face = Face::default();
+        let mut parents = Vec::new();
         for (event, bytes) in
             Parser::new_ext(&input, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
         {
@@ -67,14 +68,23 @@ impl Cell {
                 Event::Start(Tag::Image { dest_url, .. }) => {
                     cell.images.push((start..end, dest_url.into_string()));
                 }
-                Event::Start(Tag::Strong) => face.bold = true,
-                Event::End(TagEnd::Strong) => face.bold = false,
-                Event::Start(Tag::Emphasis) => face.italic = true,
-                Event::End(TagEnd::Emphasis) => face.italic = false,
-                Event::Start(Tag::Strikethrough) => face.strike = true,
-                Event::End(TagEnd::Strikethrough) => face.strike = false,
-                Event::Start(Tag::Link { .. }) => face.link = true,
-                Event::End(TagEnd::Link) => face.link = false,
+                Event::Start(
+                    tag @ (Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. }),
+                ) => {
+                    parents.push(face);
+                    match tag {
+                        Tag::Strong => face.bold = true,
+                        Tag::Emphasis => face.italic = true,
+                        Tag::Strikethrough => face.strike = true,
+                        Tag::Link { .. } => face.link = true,
+                        _ => unreachable!(),
+                    }
+                }
+                Event::End(
+                    TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link,
+                ) => {
+                    face = parents.pop().unwrap();
+                }
                 Event::Code(_) => {
                     let ticks = line[start..end].bytes().take_while(|c| *c == b'`').count();
                     cell.push(
@@ -134,7 +144,33 @@ pub enum Alignment {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Quote {
+    pub depth: usize,
+    pub body: usize,
+}
+
+impl Quote {
+    pub fn parse(line: &str) -> Self {
+        let mut rest = line;
+        let mut depth = 0;
+        while let Some(inner) = rest.strip_prefix('>') {
+            depth += 1;
+            rest = inner.strip_prefix([' ', '\t']).unwrap_or(inner);
+        }
+        Self {
+            depth,
+            body: line.len() - rest.len(),
+        }
+    }
+
+    pub fn outer(self, line: &str) -> usize {
+        line[..self.body].rfind('>').unwrap_or(0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListItem {
+    pub quote: Quote,
     pub indent: usize,
     pub body: usize,
     pub number: Option<u32>,
@@ -142,9 +178,9 @@ pub struct ListItem {
 }
 
 impl ListItem {
-    pub fn parse(line: &str) -> Option<Self> {
-        let s = line.trim_start_matches([' ', '\t']);
-        let indent = line.len() - s.len();
+    fn parse(line: &str, quote: Quote) -> Option<Self> {
+        let s = line[quote.body..].trim_start_matches([' ', '\t']);
+        let indent = line.len() - s.len() - quote.body;
         let digits = s.bytes().take_while(u8::is_ascii_digit).count();
         let number = if digits == 0 && ["- ", "+ ", "* "].iter().any(|p| s.starts_with(p)) {
             None
@@ -155,13 +191,14 @@ impl ListItem {
         } else {
             return None;
         };
-        let body = indent + digits + 2;
+        let body = quote.body + indent + digits + 2;
         let checked = match line.as_bytes()[body..].get(..4) {
             Some(b"[ ] ") => Some(false),
             Some(b"[x] " | b"[X] ") => Some(true),
             _ => None,
         };
         Some(Self {
+            quote,
             indent,
             body: body + if checked.is_some() { 4 } else { 0 },
             number,
@@ -174,11 +211,12 @@ impl ListItem {
             prefix.replace_range(self.body - 3..self.body - 2, " ");
         }
         if let Some(n) = self.number {
-            let digits = prefix[self.indent..]
+            let start = self.quote.body + self.indent;
+            let digits = prefix[start..]
                 .bytes()
                 .take_while(u8::is_ascii_digit)
                 .count();
-            prefix.replace_range(self.indent..self.indent + digits, &(n + 1).to_string());
+            prefix.replace_range(start..start + digits, &(n + 1).to_string());
         }
         prefix
     }
@@ -196,7 +234,7 @@ impl ListItem {
 pub enum Kind {
     Text,
     Heading(usize),
-    Quote,
+    Quote(Quote),
     List(ListItem),
     Table {
         widths: Arc<[f32]>,
@@ -228,7 +266,7 @@ impl Kind {
                 let start = match self {
                     Self::Heading(level) => level + 1,
                     Self::List(item) => item.body,
-                    Self::Quote => 2,
+                    Self::Quote(q) => q.body,
                     _ => 0,
                 };
                 vec![Cell::parse(
@@ -257,11 +295,13 @@ impl Kind {
 pub fn simple(line: &str) -> Kind {
     let level = line.bytes().take_while(|c| *c == b'#').count();
     if (1..=6).contains(&level) && line.as_bytes().get(level) == Some(&b' ') {
-        Kind::Heading(level)
-    } else if line.starts_with("> ") {
-        Kind::Quote
-    } else if let Some(item) = ListItem::parse(line) {
+        return Kind::Heading(level);
+    }
+    let quote = Quote::parse(line);
+    if let Some(item) = ListItem::parse(line, quote) {
         Kind::List(item)
+    } else if quote.depth != 0 {
+        Kind::Quote(quote)
     } else {
         Kind::Text
     }

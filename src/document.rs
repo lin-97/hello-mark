@@ -44,6 +44,7 @@ pub struct Document {
     pub revision: Option<blake3::Hash>,
     pub drafted: Option<u64>,
     pub saving: bool,
+    pub disk: crate::watch::Disk,
     pub name: String,
     pub path: Option<PathBuf>,
     pub text: Rope,
@@ -79,6 +80,7 @@ impl Document {
             revision,
             drafted: None,
             saving: false,
+            disk: crate::watch::Disk::Current,
             name,
             path,
             text,
@@ -101,7 +103,7 @@ impl Document {
     }
 
     pub fn dirty(&self) -> bool {
-        self.version != self.saved
+        self.version != self.saved || self.disk == crate::watch::Disk::Missing
     }
     #[cfg(test)]
     pub fn write_copy(&self, path: &std::path::Path) -> std::io::Result<()> {
@@ -144,8 +146,7 @@ impl Document {
         }
         self.kind(row).cells(&raw)
     }
-    pub fn cell_at(&self, row: usize, offset: usize) -> usize {
-        let cells = self.cells(row);
+    pub fn cell_at(cells: &[Cell], offset: usize) -> usize {
         cells
             .iter()
             .enumerate()
@@ -329,10 +330,14 @@ impl Document {
 
     pub fn neighbor(&self, right: bool) -> usize {
         let row = self.row();
+        let cells = self.cells(row);
+        let col = Self::cell_at(&cells, self.selection.head - self.base(row));
+        self.neighbor_in(row, &cells, col, right)
+    }
+
+    fn neighbor_in(&self, row: usize, cells: &[Cell], col: usize, right: bool) -> usize {
         let pos = self.selection.head;
         let offset = pos - self.base(row);
-        let cells = self.cells(row);
-        let col = self.cell_at(row, offset);
         if let Some(c) = cells.get(col) {
             for (r, _) in &c.images {
                 if right && r.contains(&offset) {
@@ -383,26 +388,32 @@ impl Document {
             let row = self.row();
             let base = self.base(row);
             let offset = pos - base;
-            let col = self.cell_at(row, offset);
-            if !right
-                && matches!(
-                    self.kind(row),
-                    Kind::Heading(_) | Kind::Quote | Kind::List(_)
-                )
-                && offset == self.cells(row)[0].range.start
-            {
-                return self.replace(base..pos, "");
+            if !right {
+                match self.kind(row) {
+                    Kind::List(item) if offset == item.body => {
+                        if item.indent > 0 {
+                            return self.indent_list(true);
+                        }
+                        return self.replace(base + item.quote.body..pos, "");
+                    }
+                    Kind::Quote(q) if offset == q.body => {
+                        return self.replace(base + q.outer(&self.raw(row))..pos, "");
+                    }
+                    Kind::Heading(n) if offset == n + 1 => return self.replace(base..pos, ""),
+                    _ => {}
+                }
             }
-            let adjacent = self.neighbor(right);
+            let cells = self.cells(row);
+            let col = Self::cell_at(&cells, offset);
+            let adjacent = self.neighbor_in(row, &cells, col, right);
             if pos == adjacent {
                 return Some(row);
             }
             let other = self.text.byte_to_line(adjacent);
             if row == other {
-                if col != self.cell_at(row, adjacent - base) {
+                if col != Self::cell_at(&cells, adjacent - base) {
                     return Some(row);
                 }
-                let cells = self.cells(row);
                 let c = &cells[col];
                 let span = offset.min(adjacent - base)..offset.max(adjacent - base);
                 if c.images.iter().any(|(r, _)| *r == span) {
@@ -434,8 +445,9 @@ impl Document {
 
     pub fn table_move(&mut self, back: bool, down: bool) -> Option<usize> {
         let row = self.row();
-        let col = self.cell_at(row, self.selection.head - self.base(row));
-        let cols = self.cells(row).len();
+        let cells = self.cells(row);
+        let col = Self::cell_at(&cells, self.selection.head - self.base(row));
+        let cols = cells.len();
         let mut to = col;
         let mut next = row;
         if down || (!back && col + 1 == cols) {
@@ -471,7 +483,8 @@ impl Document {
                 &format!("{}|{}", self.eol(next - 1), "  |".repeat(cols)),
             );
         }
-        let cell = &self.cells(next)[to];
+        let cells = if row == next { cells } else { self.cells(next) };
+        let cell = &cells[to];
         self.navigate(self.base(next) + cell.source(0), false);
         if append { None } else { Some(row) }
     }

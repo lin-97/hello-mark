@@ -1,6 +1,6 @@
 use crate::{
     document::{Document, Selection},
-    markdown::{Kind, fence_info, simple},
+    markdown::{Kind, Quote, fence_info, simple},
 };
 use std::ops::Range;
 
@@ -28,10 +28,26 @@ impl Block {
 }
 
 // Keep indentation independent of the list or heading marker.
-fn block(raw: &str) -> (Block, usize, usize) {
+fn block(raw: &str, style: Block) -> (Block, usize, usize) {
+    if style == Block::Quote {
+        let q = Quote::parse(raw);
+        return if q.depth > 0 {
+            (Block::Quote, q.outer(raw), q.body)
+        } else {
+            (Block::Paragraph, 0, 0)
+        };
+    }
     match simple(raw) {
         Kind::Heading(n) => (Block::Heading(n), 0, n + 1),
-        Kind::Quote => (Block::Quote, 0, 2),
+        Kind::Quote(q) => (
+            Block::Quote,
+            if style == Block::Paragraph {
+                q.outer(raw)
+            } else {
+                q.body
+            },
+            q.body,
+        ),
         Kind::List(item) => {
             let kind = if item.checked.is_some() {
                 Block::Task
@@ -40,7 +56,7 @@ fn block(raw: &str) -> (Block, usize, usize) {
             } else {
                 Block::Unordered
             };
-            (kind, item.indent, item.body)
+            (kind, item.quote.body + item.indent, item.body)
         }
         _ => (Block::Paragraph, 0, 0),
     }
@@ -65,14 +81,14 @@ impl Document {
         }) {
             return Some(self.row());
         }
-        let toggle = rows.clone().all(|i| block(&self.raw(i)).0 == style);
+        let toggle = rows.clone().all(|i| block(&self.raw(i), style).0 == style);
         let start = self.base(rows.start);
         let end = self.base(rows.end - 1) + self.raw(rows.end - 1).len();
         let mut body = String::new();
         let mut selection = self.selection;
         for (number, row) in rows.clone().enumerate() {
             let raw = self.raw(row);
-            let (_, indent, old) = block(&raw);
+            let (_, indent, old) = block(&raw, style);
             let prefix = if toggle {
                 String::new()
             } else {
@@ -113,7 +129,7 @@ impl Document {
         };
         let indent = parent.indent;
         while end < self.index.rows.len()
-            && matches!(self.kind(end),Kind::List(item) if item.indent>indent)
+            && matches!(self.kind(end),Kind::List(item) if item.indent > indent && item.quote.depth == parent.quote.depth)
         {
             end += 1
         }
@@ -126,11 +142,14 @@ impl Document {
         let mut selection = self.selection;
         for row in first..end {
             let raw = self.raw(row);
+            let quote = Quote::parse(&raw);
+            let text = &raw[quote.body..];
+            body.push_str(&raw[..quote.body]);
             let skip = if outdent {
-                if raw.starts_with("  ") {
+                if text.starts_with("  ") {
                     2
                 } else {
-                    usize::from(raw.starts_with([' ', '\t']))
+                    usize::from(text.starts_with([' ', '\t']))
                 }
             } else {
                 0
@@ -138,14 +157,16 @@ impl Document {
             if !outdent {
                 body.push_str("  ")
             }
-            let map = |old: usize| start + body.len() + old.saturating_sub(self.base(row) + skip);
+            let map = |old: usize| {
+                start + body.len() + old.saturating_sub(self.base(row) + quote.body + skip)
+            };
             if self.text.byte_to_line(self.selection.head) == row {
                 selection.head = map(self.selection.head)
             }
             if self.text.byte_to_line(self.selection.anchor) == row {
                 selection.anchor = map(self.selection.anchor)
             }
-            body.push_str(&raw[skip..]);
+            body.push_str(&text[skip..]);
             if row + 1 < end {
                 body.push_str(self.eol(row))
             }
@@ -177,26 +198,36 @@ impl Document {
 
     pub fn newline(&mut self) -> Option<usize> {
         let row = self.row();
-        let range = self.selection.range();
+        let mut range = self.selection.range();
         let eol = self.eol(row);
         if !self.source_mode && range.is_empty() {
             let raw = self.raw(row);
             let start = self.base(row);
+            // The visible end of a styled line can precede a hidden closing
+            // delimiter or link destination. Keep it on the preceding line.
+            if range.start < start + raw.len()
+                && !self.kind(row).table()
+                && let Some(cell) = self.kind(row).cells(&raw).first()
+                && !cell.text.is_empty()
+                && cell.source(cell.text.len()) == range.start - start
+            {
+                range = start + raw.len()..start + raw.len();
+            }
             match self.kind(row) {
                 Kind::List(item) if range.start >= start + item.body => {
                     if raw[item.body..].trim().is_empty() {
                         if item.indent > 0 {
                             return self.indent_list(true);
                         }
-                        return self.replace(start..start + item.body, "");
+                        return self.replace(start + item.quote.body..start + item.body, "");
                     }
                     return self.replace(range, &format!("{eol}{}", item.continuation(&raw)));
                 }
-                Kind::Quote => {
-                    if raw == "> " {
-                        return self.replace(start..start + 2, "");
+                Kind::Quote(q) => {
+                    if raw[q.body..].trim().is_empty() {
+                        return self.replace(start + q.outer(&raw)..start + raw.len(), "");
                     }
-                    return self.replace(range, &format!("{eol}> "));
+                    return self.replace(range, &format!("{eol}{}", &raw[..q.body]));
                 }
                 Kind::Text
                     if range.start == start + raw.len()
@@ -259,24 +290,104 @@ impl Document {
         None
     }
 
+    // A selection across paragraphs is a single undo step. Keep block
+    // prefixes, blank lines, trailing spaces and every original line ending.
+    fn inline_rows(&mut self, mark: &str) -> Option<usize> {
+        let selected = self.selection.range();
+        let mut edits = Vec::new();
+        for row in self.selected_rows() {
+            let kind = self.kind(row);
+            let body = match kind {
+                Kind::Heading(level) => level + 1,
+                Kind::Quote(q) => q.body,
+                Kind::List(item) => item.body,
+                Kind::Text => 0,
+                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden => continue,
+            };
+            let base = self.base(row);
+            let raw = self.raw(row);
+            let mut a = selected.start.saturating_sub(base).max(body);
+            let mut b = (selected.end - base).min(raw.len());
+            if a >= b || raw[a..b].trim().is_empty() {
+                continue;
+            }
+            a += raw[a..b].len() - raw[a..b].trim_start().len();
+            b = a + raw[a..b].trim_end().len();
+            // At the outer edges GPUI selects the visible text. Interior
+            // lines, on the other hand, include both Markdown delimiters.
+            let left = if raw[..a].ends_with(mark) {
+                a - mark.len()
+            } else {
+                a
+            };
+            let right = if raw[b..].starts_with(mark) {
+                b + mark.len()
+            } else {
+                b
+            };
+            let span = &raw[left..right];
+            let styled = left >= body
+                && span.len() > mark.len() * 2
+                && span.starts_with(mark)
+                && span.ends_with(mark)
+                && !(mark == "*" && span.starts_with("**") && !span.starts_with("***"));
+            if styled {
+                a = left + mark.len();
+                b = right - mark.len();
+            }
+            edits.push((base + a..base + b, styled));
+        }
+        let Some((first, _)) = edits.first() else {
+            return Some(self.row());
+        };
+        let remove = edits.iter().all(|(_, styled)| *styled);
+        let start = first.start - if edits[0].1 { mark.len() } else { 0 };
+        let mut offset = start;
+        let mut text = String::new();
+        for (range, styled) in edits {
+            let n = if styled { mark.len() } else { 0 };
+            text.extend(self.text.byte_slice(offset..range.start - n).chunks());
+            if !remove {
+                text.push_str(mark);
+            }
+            text.extend(self.text.byte_slice(range.clone()).chunks());
+            if !remove {
+                text.push_str(mark);
+            }
+            offset = range.end + n;
+        }
+        let reverse = self.selection.anchor > self.selection.head;
+        let pad = if remove { 0 } else { mark.len() };
+        let local = self.replace(start..offset, &text);
+        let a = start + pad;
+        let b = start + text.len() - pad;
+        self.selection = if reverse {
+            Selection { anchor: b, head: a }
+        } else {
+            Selection { anchor: a, head: b }
+        };
+        local
+    }
+
     pub fn inline(&mut self, mark: &str) -> Option<usize> {
         let r = self.selection.range();
         let row = self.row();
-        if matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden)
-            || self.text.byte_to_line(r.start) != self.text.byte_to_line(r.end)
-        {
-            return Some(row);
+        if self.text.byte_to_line(r.start) != self.text.byte_to_line(r.end) {
+            return self.inline_rows(mark);
         }
-        if self.kind(row).table()
-            && self.cell_at(row, r.start - self.base(row))
-                != self.cell_at(row, r.end - self.base(row))
-        {
+        if matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden) {
             return Some(row);
         }
         let raw = self.raw(row);
         let base = self.base(row);
         let a = r.start - base;
         let b = r.end - base;
+        if self.kind(row).table() {
+            let cells = self.kind(row).cells(&raw);
+            if Self::cell_at(&cells, a) != Self::cell_at(&cells, b) {
+                return Some(row);
+            }
+        }
         let before = &raw[..a];
         let after = &raw[b..];
         let enclosed = before.ends_with(mark)
@@ -327,6 +438,38 @@ impl Document {
             && (text.starts_with("https://") || text.starts_with("http://"))
             && !text.contains(char::is_whitespace)
         {
+            let line = self.raw(row);
+            let base = self.base(row);
+            let a = range.start - base;
+            let b = range.end - base;
+            // Pasting onto the complete label of an inline link changes its
+            // destination without nesting another link or removing its title.
+            if line[..a].ends_with('[') && !line[..a].ends_with("![") && line[b..].starts_with("](")
+            {
+                use pulldown_cmark::{Event, LinkType, Parser, Tag};
+                for (event, span) in Parser::new(&line).into_offset_iter() {
+                    if let Event::Start(Tag::Link {
+                        link_type: LinkType::Inline,
+                        ..
+                    }) = event
+                        && span.start + 1 == a
+                        && span.end > b + 2
+                    {
+                        let target = &line[b + 2..span.end - 1];
+                        let url = target.trim_start();
+                        let at = base + b + 2 + target.len() - url.len();
+                        let dest = if let Some(inner) = url.strip_prefix('<') {
+                            at + 1..at + 1 + inner.find('>').unwrap_or(inner.len())
+                        } else {
+                            at..at + url.find(char::is_whitespace).unwrap_or(url.len())
+                        };
+                        let selection = self.selection;
+                        let local = self.replace(dest, text);
+                        self.selection = selection;
+                        return local;
+                    }
+                }
+            }
             let label = self.text.byte_slice(range.clone());
             let value = format!("[{label}]({text})");
             return self.replace(range, &value);

@@ -94,7 +94,7 @@ fn run(len: usize, face: Face, kind: &Kind, p: Palette) -> TextRun {
         font,
         color: if face.link {
             p.pair(0x2c6298, 0x8eb8e4)
-        } else if *kind == Kind::Quote {
+        } else if matches!(kind, Kind::Quote(_)) {
             p.muted()
         } else {
             p.ink()
@@ -168,6 +168,12 @@ struct Row {
     pad: f32,
 }
 
+const QUOTE_STEP: f32 = 18.;
+
+fn quote_pad(depth: usize, width: f32) -> f32 {
+    (depth as f32 * QUOTE_STEP).min((width * 0.5 - 32.).max(0.))
+}
+
 impl Row {
     fn load_pictures(&mut self, window: &mut Window, cx: &mut App) {
         for picture in &mut self.pictures {
@@ -226,8 +232,14 @@ impl Row {
                 if *last { 12. } else { 0. },
                 41.,
             ),
-            Kind::List(item) => (size, line, 1., 1., item.left().min(width * 0.5)),
-            Kind::Quote => (size, line, 1., 1., 21.),
+            Kind::List(item) => (
+                size,
+                line,
+                1.,
+                1.,
+                (item.left() + quote_pad(item.quote.depth, width)).min(width * 0.5),
+            ),
+            Kind::Quote(q) => (size, line, 1., 1., quote_pad(q.depth, width)),
             Kind::Text if !doc.source_mode && doc.raw(i).is_empty() && doc.text.len_lines() > 1 => {
                 (size, (line * 0.75).round(), 0., 0., 0.)
             }
@@ -444,7 +456,7 @@ impl Page {
             self.heights = Heights::new(
                 (0..n)
                     .map(|i| match doc.kind(i) {
-                        Kind::List(_) | Kind::Quote | Kind::Text if !doc.source_mode => {
+                        Kind::List(_) | Kind::Quote(_) | Kind::Text if !doc.source_mode => {
                             (self.style.size * self.style.leading).round() + 2.
                         }
                         kind => kind.estimate(),
@@ -628,6 +640,18 @@ impl Page {
             let r = &self.rows[&i];
             let y = self.y(doc, i);
             let base = doc.base(i);
+            let depth = match doc.kind(i) {
+                Kind::Quote(q) => q.depth,
+                Kind::List(item) => item.quote.depth,
+                _ => 0,
+            };
+            for level in 0..depth {
+                let offset = level as f32 * QUOTE_STEP;
+                if offset >= quote_pad(depth, w) {
+                    break;
+                }
+                window.paint_quad(fill(rect(x + offset, y, 3., r.height), p.grid()));
+            }
             match doc.kind(i) {
                 Kind::Hidden => continue,
                 Kind::Table { header, .. } => {
@@ -697,7 +721,7 @@ impl Page {
                             Some((rect(left - 8., y + 1., x + w - left + 8., 28.), *fence));
                     }
                 }
-                Kind::Quote => window.paint_quad(fill(rect(x, y, 3., r.height), p.grid())),
+                Kind::Quote(_) => {}
                 Kind::List(item) => {
                     let left = x + r.pad;
                     if let Some(checked) = item.checked {

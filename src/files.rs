@@ -26,7 +26,10 @@ impl Editor {
         if doc.saving {
             return;
         }
-        if !save_as && let Some(path) = doc.path.clone() {
+        if !save_as
+            && doc.disk == crate::watch::Disk::Current
+            && let Some(path) = doc.path.clone()
+        {
             if doc.dirty() {
                 self.write_file(id, path, close, w, cx);
             }
@@ -113,6 +116,7 @@ impl Editor {
                 doc.name = crate::workspace::name(&path);
                 doc.path = Some(path.clone());
                 doc.revision = Some(hash);
+                doc.disk = crate::watch::Disk::Current;
                 doc.saved = version;
                 doc.drafted = None;
                 if !doc.dirty()
@@ -122,6 +126,7 @@ impl Editor {
                     warn(w, cx, "文件已保存，但旧草稿未能清除", &e.to_string());
                 }
                 if moved {
+                    editor.watch_files(w, cx);
                     editor.prefs.visit(path.clone());
                     let ws = &mut editor.workspace;
                     if ws
@@ -257,7 +262,7 @@ impl Editor {
                     }
                 }
             }
-            self.finish_close(all, cx);
+            self.finish_close(all, w, cx);
             return;
         }
         let one = dirty.len() == 1;
@@ -293,7 +298,7 @@ impl Editor {
                 }
                 let Some(dir) = &editor.drafts else {
                     if choice == 2 {
-                        editor.finish_close(all, cx)
+                        editor.finish_close(all, w, cx)
                     } else {
                         warn(w, cx, "无法保留草稿", "请先将文档保存到文件。")
                     }
@@ -310,7 +315,7 @@ impl Editor {
                         return;
                     }
                 }
-                editor.finish_close(all, cx);
+                editor.finish_close(all, w, cx);
             });
         })
         .detach();

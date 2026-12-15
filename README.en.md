@@ -18,7 +18,7 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 | Windows x64 | ZIP with a portable EXE |
 | Linux x64 | tar.gz with a native executable for graphical desktops |
 
-**Use copies while testing the preview.** Press ⌘S (Ctrl+S on Windows and Linux) to save, or add Shift to save as a new file. If the file changed on disk, HelloMark leaves it untouched.
+**Use copies while testing the preview.** Press ⌘S (Ctrl+S on Windows and Linux) to save, or add Shift to save as a new file. When another app changes a file, HelloMark reloads it if you have no unsaved edits. Otherwise, the title bar offers to save your work as a copy.
 
 - Unsaved changes are backed up locally and restored on startup. When closing, you can keep the draft or discard your changes.
 - Paste screenshots or image files directly. On first save, HelloMark places the images in an adjacent `assets/` folder and uses relative paths in Markdown.
@@ -27,6 +27,7 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 - In Settings, import a [1.x backup](docs/verification.md#从-1x-导入) or check for 2.x previews. A blue arrow appears next to Settings when an update is available.
 - Use the More menu to export standalone HTML, print or save a PDF. macOS supports direct PDF export. Windows and Linux use the browser print dialog.
 - Open or drop a Markdown file. Formatted and source views share an undo history.
+- Continue lists inside nested quotes, toggle bold or italics across paragraphs, or paste a new URL over a selected link label to update its destination.
 - Edit cells directly, use the context menu to adjust rows, columns or alignment, and press Tab to move to the next cell.
 - Click task checkboxes and change the language of the focused code block. Leaving focus mode restores the previous sidebar layout.
 

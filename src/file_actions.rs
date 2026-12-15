@@ -100,6 +100,7 @@ impl Workspace {
             }
         }
         paths.sort_unstable();
+        self.directories.sort_unstable();
         self.refresh();
     }
 }
@@ -320,6 +321,7 @@ impl Editor {
                 let new = (action != Trash).then_some(dest.as_path());
                 if changing {
                     editor.relocate(&path, new);
+                    editor.watch_files(w, cx);
                 }
                 editor
                     .workspace

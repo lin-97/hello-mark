@@ -29,6 +29,7 @@ mod ui;
 mod updates;
 #[cfg(feature = "verify")]
 mod verify;
+mod watch;
 mod workspace;
 use workspace::{Finder, Preferences, Workspace};
 
@@ -103,6 +104,7 @@ struct Editor {
     drafts: Option<PathBuf>,
     draft_pending: bool,
     opening: Option<Task<()>>,
+    monitor: watch::Monitor,
     #[cfg(not(target_os = "macos"))]
     print_preview: Option<tempfile::TempPath>,
     active: usize,
@@ -247,6 +249,7 @@ impl Editor {
             drafts,
             draft_pending: false,
             opening: None,
+            monitor: watch::Monitor::default(),
             #[cfg(not(target_os = "macos"))]
             print_preview: None,
             active: 0,
@@ -322,7 +325,7 @@ impl Editor {
         .detach();
     }
 
-    fn finish_close(&mut self, all: bool, cx: &mut Context<Self>) {
+    fn finish_close(&mut self, all: bool, w: &Window, cx: &mut Context<Self>) {
         if all || self.docs.len() == 1 {
             cx.quit();
             return;
@@ -330,6 +333,7 @@ impl Editor {
         self.docs.remove(self.active);
         let next = self.workspace.remove_tab(self.active, self.docs.len());
         self.switch(next);
+        self.watch_files(w, cx);
         cx.notify();
     }
     fn jump(&mut self, row: usize) {
@@ -363,7 +367,7 @@ impl Editor {
             }
             ToStart | ExtendStart | ToEnd | ExtendEnd => {
                 let cells = d.cells(row);
-                let Some(c) = cells.get(d.cell_at(row, pos - d.base(row))) else {
+                let Some(c) = cells.get(Document::cell_at(&cells, pos - d.base(row))) else {
                     return;
                 };
                 d.base(row)
@@ -646,8 +650,8 @@ impl Editor {
             if event.click_count >= 2 {
                 let row = d.row();
                 let base = d.base(row);
-                let col = d.cell_at(row, pos - base);
-                let cell = &d.cells(row)[col];
+                let cells = d.cells(row);
+                let cell = &cells[Document::cell_at(&cells, pos - base)];
                 let v = cell.visible(pos - base);
                 let word = cell
                     .text
@@ -706,7 +710,7 @@ fn main() {
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
             && (matches!(
                 std::env::var("HELLOMARK_TIMED").as_deref(),
-                Ok("outline" | "navigation" | "tree" | "opening" | "memory")
+                Ok("outline" | "navigation" | "tree" | "opening" | "memory" | "external")
             ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some()
                 || std::env::var_os("HELLOMARK_VERIFY_OUTPUT").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
@@ -730,6 +734,7 @@ fn main() {
             },
             move |w, cx| {
                 let view = cx.new(Editor::new);
+                view.update(cx, |editor, cx| editor.watch_files(w, cx));
                 if !paths.is_empty() {
                     view.update(cx, |editor, cx| editor.open_files(paths, None, w, cx));
                 }
@@ -760,6 +765,8 @@ fn main() {
                             cx,
                             mode.as_deref() == Ok("memory"),
                         );
+                    } else if mode.as_deref() == Ok("external") {
+                        verify::external(handle, w, cx)
                     } else if mode.as_deref() == Ok("tree") {
                         verify::tree(handle, w, cx)
                     } else if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_OUTPUT") {
