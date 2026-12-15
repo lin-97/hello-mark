@@ -377,7 +377,11 @@ impl Editor {
         let action = |image, cmd| {
             button(image, p).on_click(cx.listener(move |this, _, w, cx| this.command(cmd, w, cx)))
         };
-        let left = if self.zen || !self.sidebar { 96. } else { 13. };
+        let left = if self.zen || !self.prefs.sidebar {
+            96.
+        } else {
+            13.
+        };
         dragbar()
             .h(px(47.))
             .pl(px(left))

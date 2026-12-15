@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-beta.1"
+version = "2.0.0-rc.1"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -41,6 +41,7 @@ unicode-segmentation = "1.12"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 futures-channel = "0.3"
+url = "2"
 
 [target.'cfg(target_os = "macos")'.build-dependencies]
 cc = "1"

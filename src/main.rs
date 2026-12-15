@@ -117,8 +117,6 @@ struct Editor {
     updates: updates::Updates,
     workspace: Workspace,
     finder: Option<Finder>,
-    sidebar: bool,
-    show_outline: bool,
     logo: std::sync::Arc<Image>,
     popup: Option<Popup>,
     outline: UniformListScrollHandle,
@@ -265,8 +263,6 @@ impl Editor {
                 ..Default::default()
             },
             finder: None,
-            sidebar: true,
-            show_outline: true,
             logo: std::sync::Arc::new(Image::from_bytes(
                 ImageFormat::Png,
                 include_bytes!("../assets/mark.png").to_vec(),
@@ -495,8 +491,15 @@ impl Editor {
                     self.switch(i);
                 }
             }
-            ToggleSidebar => self.sidebar = !self.sidebar,
-            ToggleOutline => self.show_outline = !self.show_outline,
+            ToggleSidebar | ToggleOutline => {
+                let visible = if action == ToggleSidebar {
+                    &mut self.prefs.sidebar
+                } else {
+                    &mut self.prefs.show_outline
+                };
+                *visible = !*visible;
+                self.prefs.save();
+            }
             ToggleFocus => self.zen = !self.zen,
             EscapeMenu => self.zen = false,
             ToggleTheme => {
@@ -606,6 +609,10 @@ impl Editor {
         }
         window.focus(&self.focus, cx);
         self.changed(window, cx);
+        #[cfg(target_os = "macos")]
+        if matches!(action, EraseLeft | EraseRight | Newline) {
+            input::request_input_frame(window);
+        }
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
@@ -695,6 +702,22 @@ fn main() {
         .filter(|p| p.is_file())
         .collect();
     let application = gpui::application().with_assets(pictures::Assets);
+    // Finder delivers open requests before the window is ready and again
+    // when a file is opened in an already running instance.
+    #[cfg(target_os = "macos")]
+    let finder_files = {
+        let (send, receive) = async_channel::unbounded();
+        application.on_open_urls(move |urls| {
+            let paths: Vec<_> = urls
+                .into_iter()
+                .filter_map(|item| url::Url::parse(&item).ok()?.to_file_path().ok())
+                .collect();
+            if !paths.is_empty() {
+                let _ = send.try_send(paths);
+            }
+        });
+        receive
+    };
     application.run(move |cx| {
         gpui::init(cx);
         bindings(cx);
@@ -710,7 +733,14 @@ fn main() {
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
             && (matches!(
                 std::env::var("HELLOMARK_TIMED").as_deref(),
-                Ok("outline" | "navigation" | "tree" | "opening" | "memory" | "external")
+                Ok("interactions"
+                    | "outline"
+                    | "navigation"
+                    | "tree"
+                    | "opening"
+                    | "memory"
+                    | "external"
+                    | "writing")
             ) || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some()
                 || std::env::var_os("HELLOMARK_VERIFY_OUTPUT").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
@@ -718,11 +748,19 @@ fn main() {
         } else {
             800.
         };
-        let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
+        let viewport = size(px(width), px(height));
+        // Keep the requested viewport even on a small CI desktop.
+        let bounds = if isolated {
+            Bounds::new(Point::default(), viewport)
+        } else {
+            Bounds::centered(None, viewport, cx)
+        };
         cx.open_window(
             WindowOptions {
                 focus: !isolated,
-                show: !isolated,
+                // Windows stores the requested placement until the first ShowWindow.
+                // Without it the check runs at CW_USEDEFAULT (752 × 511 on CI).
+                show: !isolated || cfg!(windows),
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(860.), px(500.))),
                 titlebar: Some(TitlebarOptions {
@@ -737,6 +775,26 @@ fn main() {
                 view.update(cx, |editor, cx| editor.watch_files(w, cx));
                 if !paths.is_empty() {
                     view.update(cx, |editor, cx| editor.open_files(paths, None, w, cx));
+                }
+                #[cfg(target_os = "macos")]
+                {
+                    let handle = view.clone();
+                    w.spawn(cx, async move |cx| {
+                        while let Ok(paths) = finder_files.recv().await {
+                            if cx
+                                .update(|w, cx| {
+                                    handle.update(cx, |editor, cx| {
+                                        editor.open_files(paths, None, w, cx)
+                                    });
+                                    w.activate_window();
+                                })
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                    })
+                    .detach();
                 }
                 w.focus(&view.read(cx).focus.clone(), cx);
                 let weak = view.downgrade();
@@ -765,6 +823,17 @@ fn main() {
                             cx,
                             mode.as_deref() == Ok("memory"),
                         );
+                    } else if mode.as_deref() == Ok("interactions") {
+                        // Hosted desktops may not send frame callbacks to hidden windows.
+                        w.spawn(cx, async move |cx| {
+                            cx.update(|w, cx| {
+                                verify::run(std::path::Path::new(&dir), handle, w, cx)
+                            })
+                            .unwrap();
+                        })
+                        .detach();
+                    } else if mode.as_deref() == Ok("writing") {
+                        verify::writing(handle, w, cx)
                     } else if mode.as_deref() == Ok("external") {
                         verify::external(handle, w, cx)
                     } else if mode.as_deref() == Ok("tree") {

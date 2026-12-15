@@ -14,7 +14,7 @@ def build():
     section = para * 3 + "```ts\n" + code * 9 + "```\n\n" + table + "\n" + para
     for count, name in [(20, "small"), (350, "mixed")]:
         body = "".join(f"## 节点-{i+1}-目标\n\n{section}" for i in range(count))
-        (out / f"{name}.md").write_text(intro + body + "\n\n结尾", encoding="utf-8")
+        (out / f"{name}.md").write_text(intro + body + "\n\n结尾", encoding="utf-8", newline="\n")
 
     # Repeat complete sections. Pad to an exact decimal MB with blank lines.
     chunk = ("## 合成样本\n\n" + section).encode("utf-8")
@@ -25,7 +25,7 @@ def build():
     for count in (20, 1000):
         body = "| ID | 项目 | 内容 | 状态 | 备注 |\n|--|--|--|--|--|\n"
         body += "| 01 | Test | 详情 | 通过 | 备注 |\n" * count
-        (out / f"table{count}.md").write_text(intro + body + "\n结尾", encoding="utf-8")
+        (out / f"table{count}.md").write_text(intro + body + "\n结尾", encoding="utf-8", newline="\n")
 
     long_line = '```ts\nconst message = "' + "example" * 60 + '";\nconst next = 42;\n```\n\n后文\n'
     cell = """| 项目 | 实现说明 | 状态 |
@@ -47,8 +47,8 @@ const other = 42;
 ## 长行测试
 
 """
-    (out / "code.md").write_text(intro + long_line, encoding="utf-8")
-    (out / "cell.md").write_text(intro + cell + long_line, encoding="utf-8")
+    (out / "code.md").write_text(intro + long_line, encoding="utf-8", newline="\n")
+    (out / "cell.md").write_text(intro + cell + long_line, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# HelloMark 2.0 Preview · beta.1
+# HelloMark 2.0 Preview · rc.1
 
 Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silicon Mac。启动时优先恢复草稿，无草稿时打开空白文档。默认显示文件栏和大纲。左下角可打开设置和切换主题。
 
@@ -108,6 +108,18 @@ python3 scripts/package.py
 ```
 
 核对输入预算时独立启动默认宽度的验证程序三次。验证功能需显式启用 `verify`，样本只生成在 `target` 下。`outline` 使用隐藏窗口测量跳转一秒后的布局。`1` 在前台窗口检查跳转和滚动，运行约 4 分钟，期间请勿操作测试窗口。打包脚本不启用验证功能，在 `release/` 下生成对应平台的预览包和 SHA-256 校验值。macOS 使用本地临时签名，未经 Apple 公证。
+
+## rc.1 桌面验收
+
+预览版继续使用独立标识。macOS 可以在应用已启动时通过 Finder 打开带中文、空格和特殊字符的文件。关闭侧栏或大纲后，下次启动会沿用用户选择。专注模式只临时改变布局。
+
+- 运行 `python3 scripts/check_editor.py` 可复测 10 轮新进程启动和文件打开、空闲 30 秒内存、表格与代码块落点、双向拖选、输入法组合接口、图片草稿重启、导航和搜索。Linux 可在 Xvfb 下运行。GitHub Actions 的 `Editor-tests-*` 附件保留原始记录。测试窗口要求 1280 × 800，实际尺寸与缩放写入交互日志。Windows 需要显示测试窗口才能应用请求的尺寸。
+- 两次启动共用临时草稿目录。真实中文输入法需额外观察候选框、选字、确认和取消。另可用 `HELLOMARK_FIXTURES="$PWD/target/fixtures" HELLOMARK_TIMED=writing target/release/hellomark-preview` 检查 600 次组合输入和 10 轮专注、撤销与保存。
+- 执行打包脚本后，运行 `cargo test --release --locked --features verify packaged_download_integrity -- --ignored --nocapture` 验证本机安装包和损坏副本。Windows、Linux 构建机还要执行 beta.1 → rc.1 → beta.1 → rc.1，逐次核验程序、最近记录和文档。AppImage 使用运行时解包后的 AppRun。
+- M5、2 倍缩放、60 Hz 上，短文、混合文档、20 行表、千行表的三轮插入 P95 中位数依次为 0.240、0.220、0.147、0.144 毫秒。每次操作到生成 CPU 绘制指令为止。千行表中行和末行分别为 0.153 和 0.119 毫秒。大纲跳转 30 次命中，观察 1 秒未见漂移。
+- 独立测量构建在编辑接口入口记录时间，并给对应 Metal drawable 注册呈现回调。提前请求输入刷新后，三轮首帧呈现 P95 的中位数为插入 34.735 毫秒、删除 34.748 毫秒。300 次插入中有 2 次呈现时间为零，未计入分位数。60 Hz 的 32 毫秒目标仍未达到。两组各三轮 30 秒滚动中，错过刷新周期的比例最高 0.611%，没有空白布局。120 Hz 待实机复测。
+
+上述结果来自候选版和独立测试配置。正式发布前仍需完成实际输入法、固定桌面性能、从 1.x 迁移及正式签名更新与回退。
 
 ## beta.1 安装与更新验证
 

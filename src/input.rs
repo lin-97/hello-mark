@@ -2,6 +2,17 @@ use crate::{Editor, document::Selection};
 use gpui::*;
 use std::ops::Range;
 
+#[cfg(target_os = "macos")]
+pub fn request_input_frame(window: &Window) {
+    unsafe extern "C" {
+        fn hm_request_input_frame();
+    }
+    if window.is_window_active() {
+        // SAFETY: GPUI delivers editing events on the AppKit main thread.
+        unsafe { hm_request_input_frame() };
+    }
+}
+
 impl Editor {
     fn input(&self) -> &crate::document::Document {
         self.finder
@@ -116,6 +127,8 @@ impl EntityInputHandler for Editor {
             self.page.invalidate(local)
         }
         self.changed(window, cx);
+        #[cfg(target_os = "macos")]
+        request_input_frame(window);
     }
     fn replace_and_mark_text_in_range(
         &mut self,
@@ -147,6 +160,8 @@ impl EntityInputHandler for Editor {
             self.page.invalidate(local)
         }
         self.changed(window, cx);
+        #[cfg(target_os = "macos")]
+        request_input_frame(window);
     }
     fn bounds_for_range(
         &mut self,

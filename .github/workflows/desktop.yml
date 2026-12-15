@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
+          fetch-depth: 0
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: cargo fmt --all --check
       - name: 安装 Linux 字体和窗口系统依赖
@@ -43,7 +43,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y pkg-config libssl-dev libfontconfig1-dev libfreetype-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev \
-            libwayland-dev libvulkan-dev squashfs-tools desktop-file-utils
+            libwayland-dev libvulkan-dev squashfs-tools desktop-file-utils \
+            xvfb xauth fonts-noto-cjk libegl1 mesa-vulkan-drivers dbus-x11
       - name: 准备 Windows 安装工具
         if: runner.os == 'Windows'
         shell: pwsh
@@ -58,23 +59,25 @@ jobs:
         run: cargo clippy --release --locked --all-targets --features verify --no-deps -- -D warnings
       - name: 运行 Rust 单元测试
         run: cargo test --release --locked --features verify
+      - name: 验证编辑、草稿恢复、文件打开和进程内存
+        timeout-minutes: 12
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- python3' || runner.os == 'Windows' && 'python' || 'python3' }} scripts/check_editor.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Editor-tests-${{ matrix.platform }}
+          path: target/editor-tests/
+          retention-days: 14
       - name: 构建和校验原生预览包
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/package.py
-      - name: 验证 Windows 安装、升级覆盖和卸载
+      - name: 通过更新器校验安装包并拒绝截断和篡改副本
+        run: cargo test --release --locked --features verify packaged_download_integrity -- --ignored --nocapture
+      - name: 验证 Windows 安装、启动、回退、再次升级和卸载
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $setup = (Get-Item release\HelloMark-*.exe).FullName
-          $dir = "$env:LOCALAPPDATA\Programs\HelloMark Preview"
-          $hash = (Get-FileHash target\release\hellomark-preview.exe).Hash
-          foreach ($round in 1..2) {
-            $result = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
-            if ($result.ExitCode -ne 0 -or (Get-FileHash "$dir\HelloMark Preview.exe").Hash -ne $hash) {
-              throw "Installed binary mismatch"
-            }
-          }
-          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
-          if (Test-Path "$dir\HelloMark Preview.exe") { throw "Uninstall failed" }
+        run: python scripts/check_install.py
+      - name: 验证 DEB 和 AppImage 安装、启动、回退和再次升级
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- python3 scripts/check_install.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HelloMark-${{ matrix.platform }}
