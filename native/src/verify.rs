@@ -1,0 +1,520 @@
+//! Runs against a real GPUI window. GPU presentation and OS keyboard handling
+//! are deliberately outside the timed interval.
+use super::*;
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
+
+fn draw(w: &mut Window, cx: &mut App) {
+    w.refresh();
+    w.draw(cx).clear(cx);
+}
+fn mouse(w: &mut Window, cx: &mut App, start: Point<Pixels>, end: Point<Pixels>) {
+    w.dispatch_event(
+        PlatformInput::MouseDown(MouseDownEvent {
+            position: start,
+            click_count: 1,
+            ..Default::default()
+        }),
+        cx,
+    );
+    if start != end {
+        w.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position: end,
+                pressed_button: Some(MouseButton::Left),
+                ..Default::default()
+            }),
+            cx,
+        );
+    }
+    w.dispatch_event(
+        PlatformInput::MouseUp(MouseUpEvent {
+            position: end,
+            click_count: 1,
+            ..Default::default()
+        }),
+        cx,
+    );
+}
+fn caret(view: &Entity<Editor>, cx: &App, pos: usize) -> Point<Pixels> {
+    let e = view.read(cx);
+    e.page
+        .cursor(e.doc(), pos)
+        .expect("caret measured")
+        .center()
+}
+fn load(view: &Entity<Editor>, w: &mut Window, cx: &mut App, raw: &str) {
+    view.update(cx, |e, cx| {
+        e.docs = vec![Document::new("test.md".into(), None, raw)];
+        e.switch(0);
+        e.changed(w, cx);
+    });
+    draw(w, cx);
+}
+
+pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    let fixture = |name: &str| fs::read_to_string(root.join(format!("{name}.md"))).unwrap();
+    println!("GPUI {:?} @{}x", w.viewport_size(), w.scale_factor());
+    assert!(view.read(cx).focus.is_focused(w));
+    load(&view, w, cx, "");
+    view.update(cx, |e, cx| {
+        e.replace_text_in_range(None, "你好 Hello", w, cx)
+    });
+    draw(w, cx);
+    let find = point(w.viewport_size().width - px(131.), px(30.));
+    mouse(w, cx, find, find);
+    draw(w, cx);
+    assert!(view.read(cx).finder.is_some(), "find toolbar");
+    view.update(cx, |e, cx| e.replace_text_in_range(None, "你好", w, cx));
+    draw(w, cx);
+    view.update(cx, |e, cx| {
+        e.command(Command::Newline, w, cx);
+        assert_eq!(e.doc().copy(), "你好");
+        e.command(Command::ToggleFocus, w, cx);
+    });
+    draw(w, cx);
+    view.update(cx, |e, cx| {
+        e.command(Command::EscapeMenu, w, cx);
+        assert!(!e.zen && e.show_outline && e.sidebar);
+        assert_eq!(e.doc().copy(), "你好");
+    });
+    draw(w, cx);
+    println!("blank focus + Chinese find + selection across focus mode passed");
+    load(&view, w, cx, "- [ ] 任务\n\n后文");
+    let mut task = caret(&view, cx, 6);
+    task.x -= px(14.);
+    mouse(w, cx, task, task);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(0), "- [x] 任务");
+    view.update(cx, |e, cx| e.command(Command::UndoEdit, w, cx));
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(0), "- [ ] 任务");
+    println!("task checkbox + undo passed");
+    load(&view, w, cx, "正文\n~~~rust\n~~~\n# 下文");
+    view.update(cx, |e, cx| {
+        e.command(Command::ToggleSource, w, cx);
+        let d = &mut e.docs[e.active];
+        d.selection = Selection {
+            anchor: d.base(3),
+            head: d.base(1),
+        };
+        let selected = d.selection;
+        e.command(Command::ToggleSource, w, cx);
+        assert_eq!(e.doc().selection.head, selected.head);
+        assert_eq!(e.doc().selection.anchor, selected.anchor);
+    });
+    draw(w, cx);
+    let at = caret(&view, cx, view.read(cx).doc().base(2));
+    mouse(w, cx, at, at);
+    view.update(cx, |e, cx| e.replace_text_in_range(None, "hi", w, cx));
+    draw(w, cx);
+    assert_eq!(
+        view.read(cx).doc().text.to_string(),
+        "正文\n~~~rust\nhi\n~~~\n# 下文"
+    );
+    println!("source selection + empty code editing passed");
+    let raw = fixture("cell");
+    load(&view, w, cx, &raw);
+    let p = raw.find("加粗文字").unwrap() + "加粗".len();
+    let next = raw.find("下方正文").unwrap();
+    let baseline = caret(&view, cx, next);
+    for n in 0..30 {
+        let mut start = caret(&view, cx, p);
+        start.x += px((n % 5) as f32 - 2.);
+        mouse(w, cx, start, start);
+        draw(w, cx);
+        assert_eq!(view.read(cx).doc().selection.head, p);
+        assert_eq!(baseline, caret(&view, cx, next));
+        view.update(cx, |e, cx| {
+            e.replace_and_mark_text_in_range(None, "xin", Some(3..3), w, cx);
+            e.replace_text_in_range(None, "新", w, cx);
+            assert!(e.doc().text.to_string().contains("**加粗新文字**"));
+            e.command(Command::UndoEdit, w, cx);
+        });
+        draw(w, cx);
+        assert_eq!(view.read(cx).doc().text.to_string(), raw);
+    }
+    println!("table hit + marked input + undo 30/30, focus drift 0px");
+    let raw = "| 甲 | 乙 | 丙 |\n| --- | :---: | ---: |\n| 中文 | 中文 | 中文 |";
+    load(&view, w, cx, raw);
+    let mut points = vec![];
+    for (start, _) in raw.match_indices("中文") {
+        let pos = start + "中".len();
+        let at = caret(&view, cx, pos);
+        mouse(w, cx, at, at);
+        draw(w, cx);
+        assert_eq!(view.read(cx).doc().selection.head, pos);
+        points.push(at);
+    }
+    let at = points[0];
+    for event in [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Right,
+            position: at,
+            click_count: 1,
+            ..Default::default()
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button: MouseButton::Right,
+            position: at,
+            click_count: 1,
+            ..Default::default()
+        }),
+    ] {
+        w.dispatch_event(event, cx);
+    }
+    draw(w, cx);
+    assert!(matches!(view.read(cx).popup, Some(Popup::Context(_))));
+    let center = point(at.x + px(50.), at.y + px(6. + 7. * 30. + 15.));
+    mouse(w, cx, center, center);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(1), "| :---: | :---: | ---: |");
+    let pos = view.read(cx).doc().text.to_string().find("中文").unwrap() + "中".len();
+    let aligned = caret(&view, cx, pos);
+    assert!(aligned.x > at.x);
+    mouse(w, cx, aligned, aligned);
+    assert_eq!(view.read(cx).doc().selection.head, pos);
+    view.update(cx, |e, cx| e.command(Command::UndoEdit, w, cx));
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().text.to_string(), raw);
+    println!("left/center/right hit + context menu realignment + undo passed");
+    for raw in ["前文", "前👩‍💻", "前a", "前e\u{301}"] {
+        load(&view, w, cx, raw);
+        let start = "前".len();
+        let a = caret(&view, cx, start);
+        let b = caret(&view, cx, raw.len());
+        for (ratio, expected) in [(0.2, start), (0.8, raw.len())] {
+            let pt = point(a.x - px(0.85) + (b.x - a.x) * ratio, a.y);
+            mouse(w, cx, pt, pt);
+            assert_eq!(
+                view.read(cx).doc().selection.head,
+                expected,
+                "{raw} at {ratio}"
+            );
+        }
+    }
+    println!("final Chinese, emoji, Latin and combining grapheme hit passed");
+    let raw = "前言 **world** 完";
+    load(&view, w, cx, raw);
+    let start = raw.find("world").unwrap();
+    let a = caret(&view, cx, start);
+    let b = caret(&view, cx, start + 5);
+    for (from, to) in [(a, b), (b, a)] {
+        for _ in 0..30 {
+            mouse(w, cx, from, to);
+            draw(w, cx);
+            assert_eq!(view.read(cx).doc().copy(), "world");
+            view.update(cx, |e, cx| {
+                e.replace_text_in_range(None, "新", w, cx);
+                assert_eq!(e.doc().text.to_string(), "前言 **新** 完");
+                e.command(Command::UndoEdit, w, cx);
+            });
+            draw(w, cx);
+        }
+    }
+    println!("selection + replace forward and reverse 60/60");
+    let raw = fixture("code");
+    load(&view, w, cx, &raw);
+    let before = caret(&view, cx, raw.find("后文").unwrap());
+    let pos = raw.find("message").unwrap() + 2;
+    let at = caret(&view, cx, pos);
+    mouse(w, cx, at, at);
+    draw(w, cx);
+    let (b, fence) = view.read(cx).page.label.unwrap();
+    assert_eq!(view.read(cx).doc().selection.head, pos);
+    assert_eq!(before, caret(&view, cx, raw.find("后文").unwrap()));
+    mouse(w, cx, b.center(), b.center());
+    draw(w, cx);
+    assert!(matches!(view.read(cx).popup, Some(Popup::Language(..))));
+    let lang = point(b.right() - px(50.), b.bottom() + px(110.));
+    mouse(w, cx, lang, lang);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().language(fence), "rust");
+    assert_eq!(before, caret(&view, cx, raw.find("后文").unwrap() + 2));
+    mouse(w, cx, before, before);
+    draw(w, cx);
+    assert!(view.read(cx).page.label.is_none());
+    println!("code focus + change TS to Rust + blur, drift 0px");
+    let long = format!("~~~ts\n{}~~~\n结尾", "const v = 1;\n".repeat(5000));
+    load(&view, w, cx, &long);
+    view.update(cx, |e, cx| {
+        e.jump(4999);
+        e.changed(w, cx)
+    });
+    draw(w, cx);
+    let last = view.read(cx).doc().base(5000);
+    let a = caret(&view, cx, last);
+    let b = caret(&view, cx, last + 5);
+    mouse(w, cx, a, b);
+    assert_eq!(view.read(cx).doc().copy(), "const");
+    view.update(cx, |e, cx| e.replace_text_in_range(None, "let", w, cx));
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(5000), "let v = 1;");
+    view.update(cx, |e, cx| e.command(Command::UndoEdit, w, cx));
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().text.to_string(), long);
+    println!("5000-line code last line drag/edit/undo passed");
+    let raw = fixture("mixed");
+    for target in [35, 244, 315] {
+        for _ in 0..10 {
+            load(&view, w, cx, &raw);
+            let row = view.read(cx).doc().index.headings[target].0;
+            view.read(cx)
+                .outline
+                .scroll_to_item_strict(target, ScrollStrategy::Top);
+            draw(w, cx);
+            let item = point(w.viewport_size().width - px(136.), px(132.));
+            mouse(w, cx, item, item);
+            draw(w, cx);
+            assert_eq!(view.read(cx).doc().row(), row, "heading {target}");
+            let e = view.read(cx);
+            let y = caret(&view, cx, e.doc().selection.head).y;
+            assert!(y > px(50.) && y < px(150.));
+            draw(w, cx);
+            let e = view.read(cx);
+            assert_eq!(row, e.page.current(e.doc()));
+            assert_eq!(y, caret(&view, cx, e.doc().selection.head).y);
+        }
+    }
+    println!("outline targets 35/244/315: 30/30, drift between draws 0px");
+    for name in [
+        "small",
+        "mixed",
+        "table20",
+        "table1000",
+        "table1000-middle",
+        "table1000-end",
+    ] {
+        let raw = fixture(name.split('-').next().unwrap());
+        load(&view, w, cx, &raw);
+        let end = if name.starts_with("table") {
+            "详情"
+        } else {
+            "前一段"
+        };
+        let index = match name {
+            "table1000-middle" => 499,
+            "table1000-end" => 999,
+            _ => 0,
+        };
+        let pos = raw.match_indices(end).nth(index).unwrap().0 + end.len();
+        if index != 0 {
+            view.update(cx, |e, cx| {
+                e.jump(e.doc().text.byte_to_line(pos));
+                e.changed(w, cx);
+            });
+            draw(w, cx);
+        }
+        let at = caret(&view, cx, pos);
+        mouse(w, cx, at, at);
+        draw(w, cx);
+        assert_eq!(view.read(cx).doc().selection.head, pos);
+        let mut samples = Vec::new();
+        let mut wraps = Vec::new();
+        let mut unwraps = Vec::new();
+        let mut prev = at.y;
+        for n in 0..200 {
+            let start = Instant::now();
+            view.update(cx, |e, cx| {
+                if n < 100 {
+                    e.replace_text_in_range(None, "x", w, cx)
+                } else {
+                    e.command(Command::EraseLeft, w, cx)
+                }
+            });
+            draw(w, cx);
+            let us = start.elapsed().as_micros();
+            samples.push(us);
+            let y = caret(&view, cx, view.read(cx).doc().selection.head).y;
+            if n < 100 && y > prev {
+                wraps.push(us)
+            } else if n >= 100 && y < prev {
+                unwraps.push(us)
+            }
+            prev = y;
+            assert_eq!(view.read(cx).doc().version, n + 1);
+        }
+        assert_eq!(view.read(cx).doc().text.to_string(), raw);
+        println!(
+            "samples_us,{name},{}",
+            samples
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+        if !wraps.is_empty() {
+            println!("wrap_us,{name},{wraps:?}");
+            println!("unwrap_us,{name},{unwraps:?}");
+        }
+        for (op, values) in ["insert", "erase"].iter().zip(samples.chunks_mut(100)) {
+            values.sort();
+            println!(
+                "{name},{op},P50={}us,P95={}us,P99={}us",
+                values[49], values[94], values[98]
+            );
+        }
+    }
+    println!("PASS");
+    cx.quit();
+}
+
+fn scroll(w: &mut Window, cx: &mut App, dy: f32) {
+    w.dispatch_event(
+        PlatformInput::Scroll(ScrollEvent {
+            position: point(px(510.), px(360.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-dy))),
+            ..Default::default()
+        }),
+        cx,
+    );
+}
+
+pub fn timed(
+    root: PathBuf,
+    view: Entity<Editor>,
+    w: &mut Window,
+    cx: &mut App,
+    outline_only: bool,
+) {
+    let mixed = fs::read_to_string(root.join("mixed.md")).unwrap();
+    let table = fs::read_to_string(root.join("table1000.md")).unwrap();
+    println!("GPUI timed {:?} @{}x", w.viewport_size(), w.scale_factor());
+    w.spawn(cx, async move |cx| {
+        for target in [35, 244, 315] {
+            for _ in 0..10 {
+                let (pos, y, us, scroll_events) = cx
+                    .update(|w, cx| {
+                        load(&view, w, cx, &mixed);
+                        let row = view.read(cx).doc().index.headings[target].0;
+                        view.read(cx)
+                            .outline
+                            .scroll_to_item_strict(target, ScrollStrategy::Top);
+                        draw(w, cx);
+                        let at = point(w.viewport_size().width - px(136.), px(132.));
+                        let start = Instant::now();
+                        mouse(w, cx, at, at);
+                        draw(w, cx);
+                        let e = view.read(cx);
+                        let pos = e.doc().selection.head;
+                        let y = caret(&view, cx, pos).y;
+                        assert_eq!(row, e.doc().row());
+                        assert!(y > px(50.) && y < px(150.));
+                        let us = start.elapsed().as_micros();
+                        (pos, y, us, e.page.scroll_events)
+                    })
+                    .unwrap();
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                cx.update(|w, cx| {
+                    draw(w, cx);
+                    let e = view.read(cx);
+                    if !outline_only
+                        && (e.page.scroll_events != scroll_events || e.doc().selection.head != pos)
+                    {
+                        println!(
+                            "interrupted,{target},scroll_events={}",
+                            e.page.scroll_events - scroll_events
+                        );
+                        return;
+                    }
+                    assert_eq!(e.doc().selection.head, pos);
+                    let drift = f32::from(caret(&view, cx, pos).y - y).abs();
+                    assert!(drift <= 2., "drift={drift}");
+                    assert_eq!(e.page.current(e.doc()), e.doc().row());
+                    scroll(w, cx, 100.);
+                    draw(w, cx);
+                    assert!(caret(&view, cx, pos).y < y - px(50.));
+                    println!("jump,{target},{us}us,{drift}px");
+                })
+                .unwrap();
+            }
+        }
+        if outline_only {
+            cx.update(|_, cx| cx.quit()).unwrap();
+            return;
+        }
+        let scenes = vec![("mixed", mixed), ("table1000", table)];
+        cx.update(move |w, cx| {
+            let mut run = ScrollRun {
+                view,
+                scenes,
+                round: 0,
+                times: vec![],
+                last: Instant::now(),
+                since: Instant::now(),
+                empty: 0,
+                inactive: 0,
+            };
+            run.begin(w, cx);
+            w.on_next_frame(move |w, cx| run.frame(w, cx));
+        })
+        .unwrap()
+    })
+    .detach();
+}
+
+struct ScrollRun {
+    view: Entity<Editor>,
+    scenes: Vec<(&'static str, String)>,
+    round: usize,
+    times: Vec<u128>,
+    last: Instant,
+    since: Instant,
+    empty: usize,
+    inactive: usize,
+}
+impl ScrollRun {
+    fn begin(&mut self, w: &mut Window, cx: &mut App) {
+        load(&self.view, w, cx, &self.scenes[self.round % 2].1);
+        self.times.clear();
+        self.empty = 0;
+        self.inactive = 0;
+        self.since = Instant::now();
+        self.last = self.since;
+    }
+    fn frame(mut self, w: &mut Window, cx: &mut App) {
+        let now = Instant::now();
+        let seconds = now.duration_since(self.since).as_secs_f32();
+        if seconds >= 1. {
+            self.times.push(now.duration_since(self.last).as_micros());
+            if !w.is_window_active() {
+                self.inactive += 1
+            }
+            let e = self.view.read(cx);
+            if !e.page.has_visible_text(e.doc()) {
+                self.empty += 1
+            }
+        }
+        self.last = now;
+        if seconds >= 31. {
+            let name = self.scenes[self.round % 2].0;
+            println!(
+                "frame_us,{name},{}",
+                self.times
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            println!(
+                "scroll,{name},frames={},inactive={},empty={}",
+                self.times.len(),
+                self.inactive,
+                self.empty
+            );
+            self.round += 1;
+            if self.round == 6 {
+                println!("TIMED PASS");
+                cx.quit();
+                return;
+            }
+            self.begin(w, cx);
+        } else {
+            let dy = if seconds % 8. < 4. { 38. } else { -38. };
+            scroll(w, cx, dy);
+        }
+        w.on_next_frame(move |w, cx| self.frame(w, cx));
+    }
+}
