@@ -1,17 +1,12 @@
-name: HelloMark 桌面构建
+name: HelloMark 2.0 原生桌面构建
 
 on:
-  push:
-    branches: [dev]
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
     branches: [dev]
+  push:
+    branches: [dev]
+    tags: ['v2.*']
   workflow_dispatch:
-    inputs:
-      intel_mac:
-        description: 使用 Intel Mac 交叉构建 Apple Silicon 安装包
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -21,164 +16,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  frontend:
-    name: 前端与浏览器回归
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - name: 校验发布版本
-        if: github.ref_type == 'tag'
-        run: node scripts/update-manifest.mjs "$GITHUB_REF_NAME"
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
-      - run: npm run test:ui
-      - run: npm run test:perf
-
-  rust:
-    name: Rust 检查与单元测试
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
+  desktop:
+    name: ${{ matrix.platform }} 原生测试与打包
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS-arm64
+            runner: macos-15
+          - platform: Windows-x64
+            runner: windows-2025
+          - platform: Linux-x64
+            runner: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
-      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
-      - name: 安装 Tauri 依赖
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
-
-  package:
-    name: 打包 ${{ matrix.platform }}
-    needs: [frontend, rust]
-    # A release merge into dev can leave packaging to the immediately following tag.
-    if: >-
-      github.event_name != 'pull_request' &&
-      !(github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
-        contains(github.event.head_commit.message, '[skip package]'))
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Windows-x64
-            runner: windows-2025
-            bundle: nsis
-            release: nsis
-          - platform: macOS-arm64
-            # Prefer native speed. Select the Intel pool manually if ARM hosts are unavailable.
-            runner: ${{ inputs.intel_mac && 'macos-15-intel' || 'macos-15' }}
-            target: --target aarch64-apple-darwin
-            bundle: dmg
-            release: app,dmg
-          - platform: Linux-x64
-            runner: ubuntu-24.04
-            bundle: deb
-            release: deb,appimage
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: rustup toolchain install stable --profile minimal
-      - if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin
-      - name: 安装 Tauri 依赖
+      - run: cargo fmt --all --check
+      - name: 安装 Linux 字体和窗口系统依赖
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y pkg-config libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev \
+            libwayland-dev libvulkan-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-      - run: npm run tauri -- build --ci --no-bundle ${{ matrix.target }} -- --locked
-      - name: 生成测试安装包
-        if: github.ref_type != 'tag'
-        run: npm run tauri -- bundle --ci ${{ matrix.target }} --bundles ${{ matrix.bundle }}
-      - name: 生成安装包并签署更新文件
-        if: github.ref_type == 'tag'
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run tauri -- bundle --ci ${{ matrix.target }} --config src-tauri/tauri.updater.conf.json --bundles ${{ matrix.release }}
-      - name: 验证磁盘映像和更新包内的 macOS 应用签名
-        if: runner.os == 'macOS'
-        working-directory: src-tauri/target/aarch64-apple-darwin/release/bundle
-        run: |
-          mount="$RUNNER_TEMP/hellomark-dmg"
-          hdiutil attach -readonly -nobrowse -mountpoint "$mount" dmg/*.dmg
-          trap 'hdiutil detach "$mount"' EXIT
-          lipo "$mount/HelloMark.app/Contents/MacOS/hellomark" -verify_arch arm64
-          codesign --verify --deep --strict --verbose=2 "$mount/HelloMark.app"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            tar -xzf macos/HelloMark.app.tar.gz -C "$RUNNER_TEMP"
-            codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/HelloMark.app"
-            cmp "$mount/HelloMark.app/Contents/MacOS/hellomark" "$RUNNER_TEMP/HelloMark.app/Contents/MacOS/hellomark"
-          fi
+      - name: 检查编辑器与验证代码
+        if: runner.os == 'Linux'
+        run: cargo clippy --release --locked --all-targets --features verify --no-deps -- -D warnings
+      - name: 运行 Rust 单元测试
+        run: cargo test --release --locked --features verify
+      - name: 构建和校验原生预览包
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: HelloMark-${{ matrix.platform }}
           path: |
-            src-tauri/target/release/bundle/nsis/*-setup.exe*
-            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
-            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
-            src-tauri/target/release/bundle/deb/*.deb*
-            src-tauri/target/release/bundle/appimage/*.AppImage*
+            release/HelloMark-*.zip
+            release/HelloMark-*.tar.gz
+            release/HelloMark-*.sha256
           if-no-files-found: error
           retention-days: 14
 
   release:
-    name: 创建 GitHub 更新发布草稿
-    if: github.ref_type == 'tag'
-    needs: package
+    name: 创建 2.0 预发布草稿
+    needs: desktop
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v2.')
     runs-on: ubuntu-24.04
     permissions:
       actions: read
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - name: 下载本次构建的安装包
+      - name: 校验本次构建并上传草稿
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$GITHUB_RUN_ID" --pattern 'HelloMark-*' --dir installers
-      - name: 生成各平台更新清单和校验值
-        run: node scripts/update-manifest.mjs "$GITHUB_REF_NAME" installers release-assets
-      - name: 用应用内置公钥验证每个更新包
+          GH_REPO: ${{ github.repository }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y minisign
-          node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey" | base64 -d > updater.pub
-          for sig in release-assets/*.sig; do
-            base64 -d "$sig" > updater.minisig
-            minisign -V -p updater.pub -m "${sig%.sig}" -x updater.minisig
+          gh run download "$GITHUB_RUN_ID" --pattern 'HelloMark-*' --dir packages
+          for platform in macOS-arm64 Windows-x64 Linux-x64; do
+            (cd "packages/HelloMark-$platform" && sha256sum -c --strict ./*.sha256)
           done
-      - name: 上传完整发布草稿
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag --draft \
+          gh release create "$GITHUB_REF_NAME" packages/*/* --verify-tag --draft --prerelease \
             --title "HelloMark ${GITHUB_REF_NAME#v}" --generate-notes
