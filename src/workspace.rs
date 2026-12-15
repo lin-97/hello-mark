@@ -584,6 +584,7 @@ impl Editor {
                 self.jump(row);
                 let index = self.doc().index.headings.partition_point(|h| h.0 < row);
                 self.outline.scroll_to_item(index, ScrollStrategy::Center);
+                self.outline_view = None;
             }
             Target::Match {
                 path, row, column, ..
