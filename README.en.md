@@ -6,11 +6,11 @@
 
 A native Markdown editor built with Rust and GPUI Kit. Write directly in formatted paragraphs, table cells and highlighted code blocks.
 
-**This is the 2.0 preview.** Development on `dev` is dedicated to 2.0. The [`main` branch](https://github.com/lin-97/hello-mark/tree/main) retains 1.x. [Download the stable 1.x release](https://github.com/lin-97/hello-mark/releases/tag/v1.6.1).
+[**Download HelloMark 2.0.0**](https://github.com/lin-97/hello-mark/releases/tag/v2.0.0)
 
-## Try the preview
+## Upgrading from 1.x
 
-Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-mark/actions/workflows/desktop.yml?query=branch%3Adev) and download your platform's artifact. Extract it and verify the package with the included SHA-256 checksum.
+Save your documents and quit 1.x. To keep drafts, recent files and preferences, use the `HelloMark-Export-1x` tool for your platform on the release page before installing 2.0. Import the backup in Settings. If you used a preview build, save your drafts as files first. Preview builds use a separate profile.
 
 | Platform | Package |
 | --- | --- |
@@ -18,7 +18,9 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 | Windows x64 | Per-user EXE installer or portable ZIP |
 | Linux x64 | DEB, AppImage or tar.gz. Requires glibc 2.39+ and a graphical desktop |
 
-**Use copies while testing the preview.** Press ⌘S (Ctrl+S on Windows and Linux) to save, or add Shift to save as a new file. When another app changes a file, HelloMark reloads it if you have no unsaved edits. Otherwise, the title bar offers to save your work as a copy.
+## Getting started
+
+Press ⌘S (Ctrl+S on Windows and Linux) to save, or add Shift to save as a new file. When another app changes a file, HelloMark reloads it if you have no unsaved edits. Otherwise, the title bar offers to save your work as a copy.
 
 - Unsaved changes are backed up locally and restored on startup. When closing, you can keep the draft or discard your changes.
 - Paste screenshots or image files directly. On first save, HelloMark places the images in an adjacent `assets/` folder and uses relative paths in Markdown.
@@ -42,6 +44,6 @@ cargo test --release --locked --features verify
 python3 scripts/package.py
 ```
 
-Find packages and checksums in `release/`. Pull requests and pushes to `dev` build and test all three platforms. A `v2.*` tag matching the Cargo version creates a draft prerelease. See [shortcuts, interaction tests and measurements (Chinese)](docs/verification.md).
+Find packages and checksums in `release/`. Pull requests and pushes to `dev` build and test all three platforms. A `v2.*` tag matching the Cargo version creates a draft release. See [shortcuts, interaction tests and measurements (Chinese)](docs/verification.md).
 
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)

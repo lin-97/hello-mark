@@ -37,7 +37,7 @@ pub fn button(name: &'static str, p: Palette) -> Stateful<Div> {
         "plus" => "新建文档",
         "search" => "查找",
         "settings-2" => "显示设置",
-        "circle-arrow-up" => "查看预览版更新",
+        "circle-arrow-up" => "查看更新",
         "maximize" => "进入专注模式",
         "minimize" => "退出专注模式",
         "monitor" | "moon" | "sun" => "切换主题",
@@ -299,7 +299,7 @@ impl Editor {
                         } else if self.updates.checking {
                             "正在检查…"
                         } else {
-                            "检查预览版更新…"
+                            "检查更新…"
                         },
                         false,
                         p,

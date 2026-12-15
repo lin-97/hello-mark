@@ -66,7 +66,7 @@ impl Preferences {
             return std::env::var_os("HELLOMARK_VERIFY_DRAFTS")
                 .map(|dir| PathBuf::from(dir).join("preferences.json"));
         }
-        Some(dirs::config_dir()?.join("app.hellomd.desktop.preview/preferences.json"))
+        Some(dirs::config_dir()?.join("app.hellomd.desktop/preferences.json"))
     }
     pub fn load() -> Self {
         Self::path()

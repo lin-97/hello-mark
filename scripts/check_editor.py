@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "target/editor-tests"
-BINARY = ROOT / "target/release" / ("hellomark-preview.exe" if os.name == "nt" else "hellomark-preview")
+BINARY = ROOT / "target/release" / ("hellomark.exe" if os.name == "nt" else "hellomark")
 
 
 def check(name, marker, **options):

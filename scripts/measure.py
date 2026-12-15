@@ -78,7 +78,7 @@ def main():
         subprocess.run(["cargo", "build", "--release", "--locked", "--features", "verify"],
                        cwd=ROOT, check=True)
         args.binary = ROOT / "target/release" / (
-            "hellomark-preview.exe" if os.name == "nt" else "hellomark-preview")
+            "hellomark.exe" if os.name == "nt" else "hellomark")
     subprocess.run([sys.executable, ROOT / "scripts/fixtures.py"], check=True)
     results = {"system": platform.platform(), "machine": platform.machine(), "samples": []}
     for i in range(args.rounds):

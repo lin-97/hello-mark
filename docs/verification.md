@@ -1,8 +1,8 @@
-# HelloMark 2.0 Preview · rc.3
+# HelloMark 2.0.0
 
 Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silicon Mac。启动时优先恢复草稿，无草稿时打开空白文档。默认显示文件栏和大纲。左下角可打开设置和切换主题。
 
-**建议用文档副本体验。** 预览版独立于 1.x，可手动导入 1.x 备份，不接管文件关联或正式版更新。Windows 和 Linux 用 Ctrl 代替下文的 ⌘。
+**从 1.x 升级前先保存文件并导出备份。** 正式版使用原有应用标识，预览版草稿保存在独立目录，需先另存为文件。Windows 和 Linux 用 Ctrl 代替下文的 ⌘。
 
 ## 文件树
 
@@ -13,9 +13,9 @@ Rust + GPUI Kit 桌面编辑器，以下交互和测量结果来自 Apple Silico
 
 ## 从 1.x 导入
 
-先退出 1.x。解压对应平台的 `HelloMark-Export-1x-*` 压缩包，运行 HelloMark Export，选择「导出 1.x 数据」，在本机保存新的 JSON 文件。在预览版左下角打开设置，选择「导入 1.x 数据」，核对提示后确认。备份含明文草稿和本机路径，请保存在自己控制的目录中。
+先退出 1.x。解压对应平台的 `HelloMark-Export-1x-*` 压缩包，运行 HelloMark Export，选择「导出 1.x 数据」，在本机保存新的 JSON 文件。在 2.0 左下角打开设置，选择「导入 1.x 数据」，核对提示后确认。备份含明文草稿和本机路径，请保存在自己控制的目录中。
 
-1. 导出助手在旧环境中用 v1.6.1 的读取代码合并 IndexedDB 快照和增量记录，保留原换行格式与 BOM。预览版没有内置 WebView。助手与旧版共用应用标识，请勿替换旧版或与旧版同时运行。
+1. 导出助手在旧环境中用 v1.6.1 的读取代码合并 IndexedDB 快照和增量记录，保留原换行格式与 BOM。2.0 没有内置 WebView。助手与旧版共用应用标识，请勿替换旧版或与旧版同时运行。
 2. 「仅恢复草稿副本」会新建一份独立草稿，适合保留当前偏好或找回已放弃的草稿。「全部导入」会合并最近记录和收藏，并采用备份里的主题、正文字号、行距、宽度、图片处理方式和自动更新检查开关。对于最近一次已导入的相同草稿，重复导入只更新设置和列表。
 3. 草稿作为独立副本保存，重启仍可恢复。首次保存请选择新文件名。备份包含内嵌图片，外部图片只保留链接。命名草稿导入时会尝试从原文档目录复制相对路径图片，请在原电脑上操作并保留原目录。缺图会提示，正文仍可恢复。
 
@@ -35,20 +35,20 @@ helper=$(python3 scripts/migration/prepare.py)
 cargo build --locked --release --features verify
 for round in 1 2; do
   HELLOMARK_FIXTURES="$PWD/target/fixtures" HELLOMARK_TIMED=migration \
-    HELLOMARK_VERIFY_DRAFTS="$helper/fixture" target/release/hellomark-preview
+    HELLOMARK_VERIFY_DRAFTS="$helper/fixture" target/release/hellomark
 done
 ```
 
-## 预览版更新
+## 正式版更新
 
-在设置中手动检查，或开启「启动时检查更新」。新安装默认关闭自动检查。后台检查失败不会打断输入。检查只读取项目的公开发布元数据、预览清单和签名，不发送文档或本机路径。
+在设置中手动检查，或开启「启动时检查更新」。新安装默认关闭自动检查。后台检查失败不会打断输入。检查只读取项目的公开发布元数据、正式版清单和签名，不发送文档或本机路径。
 
-1. 从 GitHub Releases 中选择当前平台可用的更高 2.x 版本，跳过草稿及缺少安装包、清单或签名的版本。用 `assets/preview.pub` 验证 `hellomark-preview.json.sig`，核对清单内的通道、版本和平台文件名后才显示蓝色箭头。
+1. 从 GitHub Releases 中选择当前平台可用的更高 2.x 版本，跳过草稿、预发布版及缺少安装包、清单或签名的版本。用 `assets/updates.pub` 验证 `hellomark.json.sig`，核对清单内的通道、版本和平台文件名后才显示蓝色箭头。
 2. 点击箭头可查看发布说明或下载。下载时可继续写作。应用在系统下载目录中分块写入临时文件，实际长度和 SHA-256 都与签名清单一致才保留安装包。下载失败或校验不通过时不会打开它。
 3. 保存全部文档后可以选择「退出并打开安装包」，按系统提示完成安装。仍有改动或正在保存时只提供文件位置。Mac 用 DMG，Windows 用当前用户安装程序，Linux 的 `/usr/bin` 安装使用 DEB，其他 Linux 安装使用 AppImage。AppImage 需退出后手动替换，建议保留旧文件以便回退。
-4. 预览版使用 `app.hellomd.desktop.preview`。不接管文件关联，不写入 1.x 的 `latest.json`。回退前先将新内容另存为副本，再换回原来的应用。
+4. 正式版使用 `app.hellomd.desktop`。2.x 使用签名清单 `hellomark.json`。为避免 1.x 用户跳过备份，保留 v1.6.1 的 `latest.json` 和原有签名下载地址。回退前先将新内容另存为副本，再换回原来的应用。
 
-与 Cargo 版本一致的 `v2.*` 标签触发清单签名和预发布草稿。签名步骤使用仓库已有的 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，并用内置公钥复核。PR、普通分支和手动构建均不调用签名密钥。更新清单签名与系统发布者认证分开，macOS 包仍为本地签名，未经 Apple 公证。
+与 Cargo 版本一致的 `v2.*` 标签触发清单签名和正式发布草稿。签名步骤使用仓库已有的 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，并用内置公钥复核。PR、普通分支和手动构建均不调用签名密钥。更新清单签名与系统发布者认证分开，macOS 包仍为本地签名，未经 Apple 公证。
 
 ## 保存与恢复
 
@@ -89,25 +89,25 @@ cargo test --release --locked
 python3 scripts/fixtures.py
 cargo build --release --locked --features verify
 export HELLOMARK_FIXTURES="$PWD/target/fixtures"
-target/release/hellomark-preview
-HELLOMARK_WIDTH=1100 target/release/hellomark-preview
-HELLOMARK_WIDTH=1440 target/release/hellomark-preview
+target/release/hellomark
+HELLOMARK_WIDTH=1100 target/release/hellomark
+HELLOMARK_WIDTH=1440 target/release/hellomark
 export HELLOMARK_VERIFY_DRAFTS="$(mktemp -d)"
-target/release/hellomark-preview
-target/release/hellomark-preview
+target/release/hellomark
+target/release/hellomark
 unset HELLOMARK_VERIFY_DRAFTS
 output_dir="$(mktemp -d)"
-HELLOMARK_VERIFY_OUTPUT="$output_dir" target/release/hellomark-preview
+HELLOMARK_VERIFY_OUTPUT="$output_dir" target/release/hellomark
 swift scripts/check-pdf.swift "$output_dir/report.pdf"
-HELLOMARK_TIMED=external target/release/hellomark-preview
-HELLOMARK_TIMED=navigation target/release/hellomark-preview
-HELLOMARK_TIMED=outline target/release/hellomark-preview
-HELLOMARK_TIMED=1 target/release/hellomark-preview
+HELLOMARK_TIMED=external target/release/hellomark
+HELLOMARK_TIMED=navigation target/release/hellomark
+HELLOMARK_TIMED=outline target/release/hellomark
+HELLOMARK_TIMED=1 target/release/hellomark
 unset HELLOMARK_FIXTURES
 python3 scripts/package.py
 ```
 
-核对输入预算时独立启动默认宽度的验证程序三次。验证功能需显式启用 `verify`，样本只生成在 `target` 下。`outline` 使用隐藏窗口测量跳转一秒后的布局。`1` 在前台窗口检查跳转和滚动，运行约 4 分钟，期间请勿操作测试窗口。打包脚本不启用验证功能，在 `release/` 下生成对应平台的预览包和 SHA-256 校验值。macOS 使用本地临时签名，未经 Apple 公证。
+核对输入预算时独立启动默认宽度的验证程序三次。验证功能需显式启用 `verify`，样本只生成在 `target` 下。`outline` 使用隐藏窗口测量跳转一秒后的布局。`1` 在前台窗口检查跳转和滚动，运行约 4 分钟，期间请勿操作测试窗口。打包脚本不启用验证功能，在 `release/` 下生成对应平台的安装包和 SHA-256 校验值。macOS 使用本地临时签名，未经 Apple 公证。
 
 ## rc.3 中的 macOS 输入
 

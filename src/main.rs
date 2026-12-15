@@ -166,7 +166,7 @@ commands! {
 
 fn menus(cx: &mut App) {
     cx.set_menus([
-        Menu::new("HelloMark Preview").items([MenuItem::action("退出 HelloMark Preview", QuitApp)]),
+        Menu::new("HelloMark").items([MenuItem::action("退出 HelloMark", QuitApp)]),
         Menu::new("文件").items([
             MenuItem::action("新建", NewFile),
             MenuItem::action("打开文件…", OpenFile),
@@ -766,7 +766,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(860.), px(500.))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("HelloMark Preview".into()),
+                    title: Some("HelloMark".into()),
                     appears_transparent: true,
                     traffic_light_position: Some(point(px(18.), px(17.))),
                 }),
