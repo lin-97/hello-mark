@@ -6,6 +6,55 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 
+struct PathTip(String, Palette);
+
+impl Render for PathTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let p = self.1;
+        div()
+            .max_w(px(420.))
+            .px(px(10.))
+            .py(px(6.))
+            .rounded(px(6.))
+            .bg(p.paper())
+            .border_1()
+            .border_color(p.border())
+            .shadow_sm()
+            .text_color(p.ink())
+            .text_size(px(12.))
+            .child(self.0.clone())
+    }
+}
+
+fn file_target(
+    row: Stateful<Div>,
+    path: &std::path::Path,
+    dir: bool,
+    p: Palette,
+    cx: &Context<Editor>,
+) -> Stateful<Div> {
+    let hint = path.to_string_lossy().into_owned();
+    let target = path.to_owned();
+    row.tooltip(move |_, cx| cx.new(|_| PathTip(hint.clone(), p)).into())
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |editor, event: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                editor.popup = Some(Popup::File(event.position, target.clone(), dir));
+                cx.notify();
+            }),
+        )
+}
+
+fn filename(text: String) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .text_ellipsis_middle()
+        .child(text)
+}
+
 impl Editor {
     fn shortcut(
         &self,
@@ -68,6 +117,10 @@ impl Editor {
                         };
                         div()
                             .id(("tree-entry", i))
+                            .w_full()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .map(|row| file_target(row, &path, dir, p, cx))
                             .role(Role::Button)
                             .aria_label(name(&path))
                             .aria_selected(active)
@@ -75,7 +128,7 @@ impl Editor {
                             .items_center()
                             .gap(px(8.))
                             .h(px(31.))
-                            .pl(px(11. + depth as f32 * 14.))
+                            .pl(px(11. + depth.min(5) as f32 * 12.))
                             .pr(px(8.))
                             .text_size(px(13.5))
                             .cursor_pointer()
@@ -95,16 +148,12 @@ impl Editor {
                                     .size(px(12.)),
                                 )
                             })
-                            .when(!dir, |s| s.child(div().w(px(12.))))
+                            .when(!dir, |s| s.child(div().w(px(12.)).flex_none()))
                             .child(icon(glyph, p.muted()))
-                            .child(div().truncate().child(name(&path)))
+                            .child(filename(name(&path)))
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 if dir {
-                                    let ws = &mut this.workspace;
-                                    if !ws.expanded.remove(&path) {
-                                        ws.expanded.insert(path.clone());
-                                    }
-                                    ws.refresh();
+                                    this.workspace.toggle(&path);
                                     cx.notify()
                                 } else {
                                     this.open_file(path.clone(), w, cx)
@@ -134,6 +183,10 @@ impl Editor {
                 let active = i == self.active;
                 div()
                     .id(("tab", i))
+                    .w_full()
+                    .when_some(d.path.as_deref(), |row, path| {
+                        file_target(row, path, false, p, cx)
+                    })
                     .role(Role::Button)
                     .aria_label(d.name.clone())
                     .aria_selected(active)
@@ -149,9 +202,9 @@ impl Editor {
                     .when(active, |s| s.bg(p.active()).font_weight(FontWeight::MEDIUM))
                     .when(!active, |s| s.hover(move |s| s.bg(p.hover())))
                     .child(icon("file-text", p.muted()))
-                    .child(div().flex_1().truncate().child(d.name.clone()))
+                    .child(filename(d.name.clone()))
                     .when(d.dirty(), |s| {
-                        s.child(div().size(px(5.)).rounded_full().bg(p.subtle()))
+                        s.child(div().size(px(5.)).flex_none().rounded_full().bg(p.subtle()))
                     })
                     .on_click(cx.listener(move |this, _, w, cx| {
                         this.visit(i);
@@ -241,8 +294,14 @@ impl Editor {
                     .pr(px(14.))
                     .child(
                         div()
+                            .id("workspace-title")
+                            .min_w_0()
+                            .when_some(ws.folder.as_deref(), |row, path| {
+                                file_target(row, path, true, p, cx)
+                            })
                             .flex_1()
                             .truncate()
+                            .text_ellipsis_middle()
                             .text_size(px(12.5))
                             .text_color(p.muted())
                             .font_weight(FontWeight::MEDIUM)
@@ -293,6 +352,12 @@ impl Editor {
                             cx.notify()
                         })),
                     )
+                    .when(self.updates.available.is_some(), |s| {
+                        s.child(
+                            button("circle-arrow-up", p)
+                                .on_click(cx.listener(|this, _, _, cx| this.view_update(cx))),
+                        )
+                    })
                     .child(button(theme, p).on_click(cx.listener(|this, _, _, cx| {
                         this.popup = Some(Popup::Theme);
                         cx.notify()

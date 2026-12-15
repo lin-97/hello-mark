@@ -23,6 +23,8 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 - Unsaved changes are backed up locally and restored on startup. When closing, you can keep the draft or discard your changes.
 - Paste screenshots or image files directly. On first save, HelloMark places the images in an adjacent `assets/` folder and uses relative paths in Markdown.
 - Use ⌘⇧F to search a folder and jump to a match. Navigate back and forward with ⌘[ and ⌘] without losing your scroll position, selection or undo history.
+- Hover over any file or folder to see its full path. Right-click to create, rename, move, copy a path or send an item to the trash.
+- In Settings, import a [1.x backup](docs/verification.md#从-1x-导入) or check for 2.x previews. A blue arrow appears next to Settings when an update is available.
 - Use the More menu to export standalone HTML, print or save a PDF. macOS supports direct PDF export. Windows and Linux use the browser print dialog.
 - Open or drop a Markdown file. Formatted and source views share an undo history.
 - Edit cells directly, use the context menu to adjust rows, columns or alignment, and press Tab to move to the next cell.

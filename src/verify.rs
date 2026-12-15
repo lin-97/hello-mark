@@ -639,7 +639,7 @@ pub fn navigation(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
             .update(|w, cx| {
                 view.update(cx, |e, _| {
                     e.workspace
-                        .folder(dir.path().to_owned(), vec![a.clone(), b.clone()]);
+                        .folder(dir.path().to_owned(), vec![a.clone(), b.clone()], vec![]);
                     e.open(a.clone()).unwrap();
                 });
                 draw(w, cx);
@@ -812,4 +812,145 @@ pub fn output(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App)
             cx.quit()
         }).unwrap();
     }).detach();
+}
+
+/// Hit the far right edge of short and long rows in a real, virtualized list.
+pub fn tree(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    w.spawn(cx, async move |cx| {
+        let root = PathBuf::from("/HelloMark");
+        let short = root.join("README.md");
+        let folder = root.join("release/HelloMark-2.0-alpha.6-桌面端验证与发布记录");
+        let file = folder.join("验证报告.md");
+        let deep = folder.join("原生编辑器/附件/图片/多语言/非常长的文档名称与版本发布说明.md");
+        let selection = Selection {
+            anchor: 2,
+            head: 11,
+        };
+        cx.update(|w, cx| {
+            view.update(cx, |e, _| {
+                e.prefs.theme = Theme::Light;
+                e.workspace.folder(
+                    root.clone(),
+                    vec![short.clone(), file.clone(), deep.clone()],
+                    vec![],
+                );
+                e.workspace
+                    .expanded
+                    .extend(deep.ancestors().skip(1).map(Path::to_owned));
+                e.workspace.refresh();
+                let mut doc = Document::new(
+                    "验证报告.md".into(),
+                    Some(file.clone()),
+                    "# 预览版验证\n\n编辑、导出与迁移记录。",
+                );
+                doc.selection = selection;
+                e.open_document(doc);
+            });
+            draw(w, cx);
+            for path in [&short, &folder, &file, &deep] {
+                let n = view
+                    .read(cx)
+                    .workspace
+                    .tree
+                    .iter()
+                    .position(|row| &row.0 == path)
+                    .unwrap();
+                let position = point(px(216.), px(299. + n as f32 * 31.));
+                w.dispatch_event(
+                    PlatformInput::MouseDown(MouseDownEvent {
+                        position,
+                        button: MouseButton::Right,
+                        click_count: 1,
+                        ..Default::default()
+                    }),
+                    cx,
+                );
+                w.dispatch_event(
+                    PlatformInput::MouseUp(MouseUpEvent {
+                        position,
+                        button: MouseButton::Right,
+                        click_count: 1,
+                        ..Default::default()
+                    }),
+                    cx,
+                );
+                draw(w, cx);
+                let e = view.read(cx);
+                let Some(Popup::File(_, target, dir)) = &e.popup else {
+                    panic!("missing right-click target: {path:?}");
+                };
+                assert_eq!(target, path);
+                assert_eq!(*dir, path == &folder);
+                if path == &short {
+                    let star = position + point(px(50.), px(50.));
+                    mouse(w, cx, star, star);
+                    assert_eq!(
+                        view.read(cx).prefs.favorites.as_slice(),
+                        std::slice::from_ref(&short)
+                    );
+                } else {
+                    view.update(cx, |e, cx| e.command(Command::EscapeMenu, w, cx));
+                }
+                draw(w, cx);
+                assert!(view.read(cx).popup.is_none());
+                assert_eq!(view.read(cx).doc().path.as_ref(), Some(&file));
+                assert_eq!(view.read(cx).doc().selection, selection);
+            }
+            println!("PASS tree right edge, folder/file menus, favorite and selection");
+            cx.quit();
+        })
+        .unwrap();
+    })
+    .detach();
+}
+
+/// Uses scripts/migration/fixture.mjs output and an isolated preferences directory.
+pub fn migration(root: PathBuf, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    let expected = fs::read_to_string(root.join("expected.md")).unwrap();
+    let first = !view.read(cx).doc().dirty();
+    view.update(cx, |e, cx| {
+        let result = crate::migration::Backup::read(&root.join("backup.json"))
+            .unwrap()
+            .prepare(e.drafts.as_deref(), e.prefs.imported_draft.as_deref())
+            .unwrap();
+        if first {
+            let doc = result.apply(&mut e.prefs).unwrap();
+            e.open_document(doc);
+            e.prefs.persist().unwrap();
+        } else {
+            assert!(result.apply(&mut e.prefs).is_none());
+        }
+        e.changed(w, cx);
+    });
+    w.spawn(cx, async move |cx| {
+        cx.update(draw).unwrap();
+        cx.background_executor()
+            .timer(Duration::from_millis(800))
+            .await;
+        cx.update(|w, cx| {
+            draw(w, cx);
+            let e = view.read(cx);
+            assert_eq!(e.docs.len(), 1);
+            assert!(e.doc().dirty() && e.doc().path.is_none());
+            assert!(e.doc().bom);
+            assert!(e.doc().text == expected.trim_start_matches('\u{feff}'));
+            assert!(e.prefs.theme == Theme::Dark && !e.prefs.automatic && !e.prefs.save_images);
+            assert_eq!(e.prefs.recent.len(), 1);
+            assert_eq!(e.prefs.favorites, e.prefs.recent);
+            assert_eq!(e.page.style.size, 19.);
+            assert_eq!(e.page.width, 600.);
+            assert!(e.page.has_picture(), "inline PNG not displayed");
+            println!(
+                "PASS 1.x {} with inline image, original text and typography",
+                if first {
+                    "import"
+                } else {
+                    "restart and duplicate detection"
+                }
+            );
+            cx.quit();
+        })
+        .unwrap();
+    })
+    .detach();
 }

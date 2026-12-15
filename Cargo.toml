@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-alpha.5"
+version = "2.0.0-alpha.6"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -16,12 +16,15 @@ image = { version = "0.25", default-features = false, features = ["tiff", "bmp",
 memchr = "2"
 percent-encoding = "2"
 tempfile = "3"
+trash = "5"
 uuid = { version = "1", features = ["v4", "serde"] }
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "assets", "x11"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 pulldown-cmark-escape = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+semver = "1"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 ropey = "1.6"
 tree-sitter-highlight = "0.25"
 tree-sitter-javascript = "0.25"

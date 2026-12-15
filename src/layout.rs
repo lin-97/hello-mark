@@ -3,6 +3,7 @@ use crate::{
     heights::Heights,
     highlight::{LANGUAGES, Syntax, canonical},
     markdown::{Alignment, Cell, Face, Kind},
+    workspace::Typography,
 };
 use gpui::*;
 use std::{collections::HashMap, ops::Range};
@@ -201,11 +202,14 @@ impl Row {
         doc: &Document,
         i: usize,
         width: f32,
+        style: Typography,
         p: Palette,
         syntax: &mut Syntax,
         window: &Window,
     ) -> Self {
         let kind = doc.kind(i);
+        let size = style.size;
+        let line = (style.size * style.leading).round();
         let (font_size, lh, top, bottom, pad) = match kind {
             Kind::Heading(l) => (
                 [0., 31., 25., 21., 19., 18., 17.][*l],
@@ -222,13 +226,13 @@ impl Row {
                 if *last { 12. } else { 0. },
                 41.,
             ),
-            Kind::List(item) => (17., 29., 1., 1., item.left().min(width * 0.5)),
-            Kind::Quote => (17., 29., 1., 1., 21.),
+            Kind::List(item) => (size, line, 1., 1., item.left().min(width * 0.5)),
+            Kind::Quote => (size, line, 1., 1., 21.),
             Kind::Text if !doc.source_mode && doc.raw(i).is_empty() && doc.text.len_lines() > 1 => {
-                (17., 22., 0., 0., 0.)
+                (size, (line * 0.75).round(), 0., 0., 0.)
             }
             Kind::Text if doc.source_mode => (15., 25., 0., 0., 0.),
-            Kind::Text => (17., 29., 1., 1., 0.),
+            Kind::Text => (size, line, 1., 1., 0.),
             Kind::Hidden => {
                 return Self {
                     glyphs: vec![],
@@ -312,9 +316,9 @@ impl Row {
                 };
             }
             for (range, url) in &cell.images {
-                if let Some(path) = crate::pictures::resolve(doc, url) {
+                if let Some(source) = crate::pictures::resolve(doc, url) {
                     pictures.push(Picture {
-                        source: path.into(),
+                        source,
                         offset: range.end,
                         x: x + pad,
                         max_width: (w - 2. * pad).max(1.),
@@ -348,6 +352,7 @@ impl Row {
 #[derive(Default)]
 pub struct Page {
     heights: Heights,
+    pub style: Typography,
     rows: HashMap<usize, Row>,
     pub bounds: Bounds<Pixels>,
     pub left: f32,
@@ -386,7 +391,7 @@ impl Page {
     }
     fn measure(&mut self, doc: &Document, i: usize, syntax: &mut Syntax, window: &Window) {
         if !self.rows.contains_key(&i) {
-            let row = Row::shape(doc, i, self.width, self.palette, syntax, window);
+            let row = Row::shape(doc, i, self.width, self.style, self.palette, syntax, window);
             self.heights.set(i, row.height);
             self.rows.insert(i, row);
         }
@@ -426,7 +431,7 @@ impl Page {
         mut cx: Option<&mut App>,
     ) {
         let w = f32::from(bounds.size.width);
-        let width = (w - 80.).clamp(80., 760.);
+        let width = (w - 80.).clamp(80., self.style.width);
         self.bounds = bounds;
         self.left = f32::from(bounds.left()) + ((w - width) / 2.).round();
         let n = doc.index.rows.len();
@@ -436,7 +441,16 @@ impl Page {
             let offset = doc.scroll - self.heights.top(row);
             self.palette = p;
             self.rows.clear();
-            self.heights = Heights::new((0..n).map(|i| doc.kind(i).estimate()).collect());
+            self.heights = Heights::new(
+                (0..n)
+                    .map(|i| match doc.kind(i) {
+                        Kind::List(_) | Kind::Quote | Kind::Text if !doc.source_mode => {
+                            (self.style.size * self.style.leading).round() + 2.
+                        }
+                        kind => kind.estimate(),
+                    })
+                    .collect(),
+            );
             let fresh = self.width == 0.;
             self.width = width;
             if !fresh {
