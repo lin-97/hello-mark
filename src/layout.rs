@@ -148,7 +148,18 @@ impl Glyphs {
     }
 }
 
+struct Picture {
+    source: Resource,
+    offset: usize,
+    x: f32,
+    max_width: f32,
+    data: Option<std::sync::Arc<RenderImage>>,
+    width: f32,
+    height: f32,
+}
+
 struct Row {
+    pictures: Vec<Picture>,
     glyphs: Vec<Glyphs>,
     height: f32,
     lh: f32,
@@ -157,6 +168,30 @@ struct Row {
 }
 
 impl Row {
+    fn load_pictures(&mut self, window: &mut Window, cx: &mut App) {
+        for picture in &mut self.pictures {
+            if picture.data.is_none()
+                && let Some(Ok(data)) = window.use_asset::<ImageAssetLoader>(&picture.source, cx)
+            {
+                let size = data.size(0);
+                let (w, h) = (size.width.0 as f32, size.height.0 as f32);
+                let scale = (picture.max_width / w).min(480. / h).min(1.);
+                picture.width = w * scale;
+                picture.height = h * scale;
+                picture.data = Some(data);
+                self.height += picture.height + 8.;
+            }
+        }
+    }
+    fn pictures_y(&self) -> f32 {
+        self.height
+            - self
+                .pictures
+                .iter()
+                .filter(|pic| pic.data.is_some())
+                .map(|pic| pic.height + 8.)
+                .sum::<f32>()
+    }
     fn nearest(&self, src: usize) -> Option<&Glyphs> {
         self.glyphs
             .iter()
@@ -197,6 +232,7 @@ impl Row {
             Kind::Hidden => {
                 return Self {
                     glyphs: vec![],
+                    pictures: vec![],
                     height: 0.,
                     lh: 0.,
                     top: 0.,
@@ -206,6 +242,7 @@ impl Row {
         };
         let mut height = lh;
         let mut glyphs = Vec::new();
+        let mut pictures = Vec::new();
         let mut x = 0.;
         for (col, cell) in doc.cells(i).into_iter().enumerate() {
             let w = if let Kind::Table { widths, .. } = kind {
@@ -274,6 +311,19 @@ impl Row {
                     Alignment::Right => free,
                 };
             }
+            for (range, url) in &cell.images {
+                if let Some(path) = crate::pictures::resolve(doc, url) {
+                    pictures.push(Picture {
+                        source: path.into(),
+                        offset: range.end,
+                        x: x + pad,
+                        max_width: (w - 2. * pad).max(1.),
+                        data: None,
+                        width: 0.,
+                        height: 0.,
+                    });
+                }
+            }
             glyphs.push(Glyphs {
                 inset,
                 cell,
@@ -285,6 +335,7 @@ impl Row {
             x += w;
         }
         Self {
+            pictures,
             glyphs,
             height: height + top + bottom,
             lh,
@@ -298,7 +349,7 @@ impl Row {
 pub struct Page {
     heights: Heights,
     rows: HashMap<usize, Row>,
-    bounds: Bounds<Pixels>,
+    pub bounds: Bounds<Pixels>,
     pub left: f32,
     pub width: f32,
     palette: Palette,
@@ -340,6 +391,12 @@ impl Page {
             self.rows.insert(i, row);
         }
     }
+    #[cfg(feature = "verify")]
+    pub fn has_picture(&self) -> bool {
+        self.rows
+            .values()
+            .any(|r| r.pictures.iter().any(|p| p.data.is_some()))
+    }
     pub fn current(&self, doc: &Document) -> usize {
         self.jump
             .unwrap_or_else(|| self.heights.at(doc.scroll + 4.))
@@ -365,7 +422,8 @@ impl Page {
         syntax: &mut Syntax,
         bounds: Bounds<Pixels>,
         p: Palette,
-        window: &Window,
+        window: &mut Window,
+        mut cx: Option<&mut App>,
     ) {
         let w = f32::from(bounds.size.width);
         let width = (w - 80.).clamp(80., 760.);
@@ -408,6 +466,13 @@ impl Page {
         let mut end = first;
         while end < n && self.heights.top(end) < doc.scroll + h + 48. {
             self.measure(doc, end, syntax, window);
+            if let Some(cx) = cx.as_deref_mut()
+                && let Some(row) = self.rows.get_mut(&end)
+                && !row.pictures.is_empty()
+            {
+                row.load_pictures(window, cx);
+                self.heights.set(end, row.height);
+            }
             if end < anchor {
                 doc.scroll = self.heights.top(anchor) - screen_offset;
             }
@@ -429,6 +494,15 @@ impl Page {
         };
         let layout = self.rows.get(&row)?;
         let x = f32::from(pt.x) - self.left;
+        if !layout.pictures.is_empty() {
+            let mut top = self.heights.top(row) + layout.pictures_y();
+            for pic in layout.pictures.iter().filter(|p| p.data.is_some()) {
+                if y >= top && y < top + pic.height + 8. && x >= pic.x && x <= pic.x + pic.width {
+                    return Some(doc.base(row) + pic.offset);
+                }
+                top += pic.height + 8.;
+            }
+        }
         let glyph = layout
             .glyphs
             .iter()
@@ -450,6 +524,23 @@ impl Page {
             16.,
         ))
     }
+    /// macOS can request the candidate rect between setMarkedText and the
+    /// next frame. Use the same wrapping, scroll and cell offsets as paint.
+    pub fn input_bounds(
+        &mut self,
+        doc: &mut Document,
+        pos: usize,
+        syntax: &mut Syntax,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+    ) -> Option<Bounds<Pixels>> {
+        if self.reveal || self.reset_heights || self.bounds != bounds {
+            self.prepare(doc, syntax, bounds, self.palette, window, None);
+        }
+        self.cursor(doc, pos)
+            .or_else(|| self.cursor(doc, doc.selection.head))
+    }
+
     pub fn cursor(&self, doc: &Document, offset: usize) -> Option<Bounds<Pixels>> {
         let row = doc.text.byte_to_line(offset);
         let src = offset - doc.base(row);
@@ -635,6 +726,23 @@ impl Page {
                     }
                 }
                 _ => {}
+            }
+            if !r.pictures.is_empty() {
+                let mut top = y + r.pictures_y();
+                for pic in &r.pictures {
+                    if let Some(data) = &pic.data {
+                        let bounds = rect(x + pic.x, top + 4., pic.width, pic.height);
+                        let _ = window.paint_image(
+                            self.bounds,
+                            bounds,
+                            Corners::default(),
+                            data.clone(),
+                            0,
+                            false,
+                        );
+                        top += pic.height + 8.;
+                    }
+                }
             }
             for g in &r.glyphs {
                 let origin = point(px(x + g.x + g.inset), px(y + r.top));

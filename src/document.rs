@@ -3,7 +3,7 @@ use ropey::Rope;
 use std::{ops::Range, path::PathBuf};
 use unicode_segmentation::UnicodeSegmentation;
 
-#[derive(Default, Clone, Copy, Debug, PartialEq)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Selection {
     pub anchor: usize,
     pub head: usize,
@@ -30,10 +30,14 @@ struct Snapshot {
 }
 
 pub struct Document {
+    pub id: uuid::Uuid,
+    pub revision: Option<blake3::Hash>,
+    pub drafted: Option<u64>,
+    pub saving: bool,
     pub name: String,
     pub path: Option<PathBuf>,
     pub text: Rope,
-    bom: bool,
+    pub(crate) bom: bool,
     pub selection: Selection,
     pub marked: Option<Range<usize>>,
     pub index: Index,
@@ -42,7 +46,7 @@ pub struct Document {
     pub version: u64,
     pub source_mode: bool,
     serial: u64,
-    saved: u64,
+    pub(crate) saved: u64,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
 }
@@ -53,11 +57,16 @@ fn count(s: &str) -> usize {
 
 impl Document {
     pub fn new(name: String, path: Option<PathBuf>, raw: &str) -> Self {
+        let revision = path.as_ref().map(|_| blake3::hash(raw.as_bytes()));
         let bom = raw.starts_with('\u{feff}');
         let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
         let text = Rope::from_str(raw);
         let index = Index::build(&text);
         let mut d = Self {
+            id: uuid::Uuid::new_v4(),
+            revision,
+            drafted: None,
+            saving: false,
             name,
             path,
             text,
@@ -81,19 +90,11 @@ impl Document {
     pub fn dirty(&self) -> bool {
         self.version != self.saved
     }
+    #[cfg(test)]
     pub fn write_copy(&self, path: &std::path::Path) -> std::io::Result<()> {
-        use std::io::Write;
-        let mut file = std::fs::File::create_new(path)?;
-        if self.bom {
-            file.write_all(b"\xef\xbb\xbf")?
-        }
-        for s in self.text.chunks() {
-            file.write_all(s.as_bytes())?
-        }
-        Ok(())
-    }
-    pub fn saved(&mut self) {
-        self.saved = self.version
+        crate::storage::FileSnapshot::from(self)
+            .save(path)
+            .map(|_| ())
     }
     pub fn base(&self, row: usize) -> usize {
         self.text.line_to_byte(row)
@@ -292,6 +293,14 @@ impl Document {
         let cells = self.cells(row);
         let col = self.cell_at(row, offset);
         if let Some(c) = cells.get(col) {
+            for (r, _) in &c.images {
+                if right && r.contains(&offset) {
+                    return self.base(row) + r.end;
+                }
+                if !right && r.start < offset && offset <= r.end {
+                    return self.base(row) + r.start;
+                }
+            }
             let v = c.visible(offset);
             let next = if right {
                 c.text[v..].graphemes(true).next().map(|s| v + s.len())
@@ -354,6 +363,10 @@ impl Document {
                 }
                 let cells = self.cells(row);
                 let c = &cells[col];
+                let span = offset.min(adjacent - base)..offset.max(adjacent - base);
+                if c.images.iter().any(|(r, _)| *r == span) {
+                    return self.replace(base + span.start..base + span.end, "");
+                }
                 let a = c.visible(offset.min(adjacent - base));
                 let b = c.visible(offset.max(adjacent - base));
                 for span in &c.spans {

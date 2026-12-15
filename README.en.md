@@ -18,8 +18,10 @@ Open a successful `dev` run in [GitHub Actions](https://github.com/lin-97/hello-
 | Windows x64 | ZIP with a portable EXE |
 | Linux x64 | tar.gz with a native executable for graphical desktops |
 
-**Test with copies.** Save always creates a new file. Autosave, crash recovery, image pasting and online updates are still in development.
+**Use copies while testing the preview.** Press ⌘S (Ctrl+S on Windows and Linux) to save, or add Shift to save as a new file. If the file changed on disk, HelloMark leaves it untouched.
 
+- Unsaved changes are backed up locally and restored on startup. When closing, you can keep the draft or discard your changes.
+- Paste screenshots or image files directly. On first save, HelloMark places the images in an adjacent `assets/` folder and uses relative paths in Markdown.
 - Open or drop a Markdown file. Formatted and source views share an undo history.
 - Edit cells directly, use the context menu to adjust rows, columns or alignment, and press Tab to move to the next cell.
 - Click task checkboxes and change the language of the focused code block. Leaving focus mode restores the previous sidebar layout.

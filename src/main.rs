@@ -8,12 +8,15 @@ mod document;
 mod editing;
 #[cfg(test)]
 mod editing_tests;
+mod files;
 mod heights;
 mod highlight;
 mod input;
 mod layout;
 mod markdown;
 mod navigation;
+mod pictures;
+mod storage;
 mod table;
 mod ui;
 #[cfg(feature = "verify")]
@@ -84,6 +87,8 @@ enum Theme {
 struct Editor {
     focus: FocusHandle,
     docs: Vec<Document>,
+    drafts: Option<PathBuf>,
+    draft_pending: bool,
     active: usize,
     untitled: usize,
     page: Page,
@@ -123,7 +128,7 @@ macro_rules! commands {
 }
 
 commands! {
-    NewFile=>"secondary-n", OpenFile=>"secondary-o", SaveCopy=>"secondary-s", CloseFile=>"secondary-w", QuitApp=>"secondary-q",
+    NewFile=>"secondary-n", OpenFile=>"secondary-o", SaveFile=>"secondary-s", SaveAs=>"secondary-shift-s", CloseFile=>"secondary-w", QuitApp=>"secondary-q",
     UndoEdit=>"secondary-z", RedoEdit=>"secondary-shift-z", CopyText=>"secondary-c", CutText=>"secondary-x", PasteText=>"secondary-v", AllText=>"secondary-a",
     GoLeft=>"left",GoRight=>"right",GoUp=>"up",GoDown=>"down",
     ExtendLeft=>"shift-left",ExtendRight=>"shift-right",ExtendUp=>"shift-up",ExtendDown=>"shift-down",
@@ -150,7 +155,8 @@ fn menus(cx: &mut App) {
             MenuItem::action("快速打开", Quick),
             MenuItem::action("最近打开", Recents),
             MenuItem::action("收藏", Favorites),
-            MenuItem::action("另存副本…", SaveCopy),
+            MenuItem::action("保存", SaveFile),
+            MenuItem::action("另存为…", SaveAs),
             MenuItem::separator(),
             MenuItem::action("关闭文档", CloseFile),
         ]),
@@ -203,11 +209,23 @@ fn menus(cx: &mut App) {
 
 impl Editor {
     fn new(cx: &mut Context<Self>) -> Self {
+        let drafts = storage::draft_dir();
+        let mut docs = drafts.as_deref().map(storage::restore).unwrap_or_default();
+        if docs.is_empty() {
+            docs.push(Document::new("未命名".into(), None, ""));
+        }
+        let untitled = docs
+            .iter()
+            .filter_map(|d| d.name.strip_prefix("未命名 ")?.parse::<usize>().ok())
+            .max()
+            .unwrap_or(1);
         Self {
             focus: cx.focus_handle(),
-            docs: vec![Document::new("未命名".into(), None, "")],
+            docs,
+            drafts,
+            draft_pending: false,
             active: 0,
-            untitled: 1,
+            untitled,
             page: Page::default(),
             syntax: Syntax::default(),
             dragging: false,
@@ -239,6 +257,7 @@ impl Editor {
         self.popup = None;
     }
     fn open(&mut self, path: PathBuf) -> std::io::Result<()> {
+        let path = std::path::absolute(path)?;
         if let Some(i) = self
             .docs
             .iter()
@@ -297,84 +316,6 @@ impl Editor {
         .detach();
     }
 
-    fn save_copy(&self, window: &Window, cx: &mut Context<Self>) {
-        let d = self.doc();
-        let stem = d.path.as_ref().and_then(|p| p.file_stem()).map_or_else(
-            || d.name.clone(),
-            |p| format!("{} 副本", p.to_string_lossy()),
-        );
-        let home = std::env::home_dir().unwrap_or_default();
-        let dir = d.path.as_ref().and_then(|p| p.parent()).unwrap_or(&home);
-        let result = cx.prompt_for_new_path(dir, Some(&format!("{stem}.md")));
-        cx.spawn_in(window, async move |view, cx| {
-            let Ok(Ok(Some(path))) = result.await else {
-                return;
-            };
-            let _ = view.update_in(cx, |editor, w, cx| {
-                let d = &mut editor.docs[editor.active];
-                if let Err(e) = d.write_copy(&path) {
-                    drop(w.prompt(
-                        PromptLevel::Warning,
-                        "副本未保存，请选择新文件名",
-                        Some(&e.to_string()),
-                        &["好"],
-                        cx,
-                    ));
-                } else {
-                    d.name = path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .to_string();
-                    d.path = Some(path.clone());
-                    d.saved();
-                    editor.prefs.visit(path.clone());
-                    if let Some(root) = &editor.workspace.folder
-                        && path.starts_with(root)
-                    {
-                        editor.workspace.paths.push(path);
-                        editor.workspace.paths.sort();
-                        editor.workspace.refresh();
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn close(&mut self, all: bool, w: &mut Window, cx: &mut Context<Self>) {
-        let dirty = if all {
-            self.docs.iter().any(Document::dirty)
-        } else {
-            self.doc().dirty()
-        };
-        if !dirty {
-            self.finish_close(all, cx);
-            return;
-        }
-        let message = if all {
-            "退出后将丢失所有未保存的更改"
-        } else {
-            "关闭文档后将丢失未保存的更改"
-        };
-        let answer = w.prompt(
-            PromptLevel::Warning,
-            message,
-            Some("需要保留内容时，请先另存副本。"),
-            &[
-                PromptButton::Cancel("返回编辑".into()),
-                PromptButton::Other("放弃更改".into()),
-            ],
-            cx,
-        );
-        cx.spawn_in(w, async move |view, cx| {
-            if let Ok(1) = answer.await {
-                let _ = view.update(cx, |editor, cx| editor.finish_close(all, cx));
-            }
-        })
-        .detach();
-    }
     fn finish_close(&mut self, all: bool, cx: &mut Context<Self>) {
         if all || self.docs.len() == 1 {
             cx.quit();
@@ -478,6 +419,8 @@ impl Editor {
                     | Recents
                     | SearchFolder
                     | OpenFile
+                    | SaveFile
+                    | SaveAs
                     | OpenFolder
             ) {
                 self.finder = None;
@@ -506,7 +449,10 @@ impl Editor {
                 self.visit(self.docs.len() - 1);
             }
             OpenFile => self.pick_files(window, cx),
-            SaveCopy => self.save_copy(window, cx),
+            SaveFile | SaveAs => {
+                self.save_file(self.doc().id, action == SaveAs, None, window, cx);
+                return;
+            }
             Quick | Find | Recents | Favorites | Headings => self.show_finder(action),
             SearchFolder => {
                 if self.workspace.folder.is_some() {
@@ -526,7 +472,8 @@ impl Editor {
                     }
                     self.prefs.save();
                 } else {
-                    self.save_copy(window, cx)
+                    self.save_file(self.doc().id, false, None, window, cx);
+                    return;
                 }
             }
             BackDoc | ForwardDoc => {
@@ -578,10 +525,10 @@ impl Editor {
                 }
             }
             PasteText | PastePlain => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    self.page
-                        .invalidate(d.paste_text(&text, action == PastePlain))
+                if let Some(item) = cx.read_from_clipboard() {
+                    self.paste_item(item, action == PastePlain, window, cx);
                 }
+                return;
             }
             UndoEdit | RedoEdit => {
                 d.history(action == RedoEdit);
@@ -754,7 +701,8 @@ fn main() {
             .unwrap_or(width);
         let isolated = cfg!(feature = "verify")
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
-            && std::env::var("HELLOMARK_TIMED").as_deref() == Ok("outline");
+            && (std::env::var("HELLOMARK_TIMED").as_deref() == Ok("outline")
+                || std::env::var_os("HELLOMARK_VERIFY_DRAFTS").is_some());
         let height = if cfg!(feature = "verify") && width == 1440. {
             900.
         } else {
@@ -793,7 +741,9 @@ fn main() {
                 #[cfg(feature = "verify")]
                 if let Some(dir) = std::env::var_os("HELLOMARK_FIXTURES") {
                     let handle = view.clone();
-                    if isolated {
+                    if let Some(root) = std::env::var_os("HELLOMARK_VERIFY_DRAFTS") {
+                        verify::files(PathBuf::from(root), handle, w, cx)
+                    } else if isolated {
                         verify::timed(PathBuf::from(dir), handle, w, cx, true);
                     } else {
                         w.on_next_frame(move |w, cx| {

@@ -25,6 +25,7 @@ pub struct Cell {
     pub range: Range<usize>,
     pub text: String,
     pub spans: Vec<Span>,
+    pub images: Vec<(Range<usize>, String)>,
 }
 
 impl Cell {
@@ -46,6 +47,7 @@ impl Cell {
             range: range.clone(),
             text: String::new(),
             spans: vec![],
+            images: vec![],
         };
         let raw = &line[range.clone()];
         if literal || !raw.contains(['*', '_', '`', '[', '~', '\\']) {
@@ -62,6 +64,9 @@ impl Cell {
             let start = range.start + bytes.start.saturating_sub(2);
             let end = range.start + bytes.end.saturating_sub(2).min(raw.len());
             match event {
+                Event::Start(Tag::Image { dest_url, .. }) => {
+                    cell.images.push((start..end, dest_url.into_string()));
+                }
                 Event::Start(Tag::Strong) => face.bold = true,
                 Event::End(TagEnd::Strong) => face.bold = false,
                 Event::Start(Tag::Emphasis) => face.italic = true,
@@ -97,6 +102,17 @@ impl Cell {
     // Prefer the inside of a styled span at both edges. A selection of
     // “world” should leave both pairs of ** untouched on replacement.
     pub fn source(&self, visible: usize) -> usize {
+        for (range, _) in &self.images {
+            let a = self.visible(range.start);
+            let b = self.visible(range.end);
+            if (a..=b).contains(&visible) {
+                return if visible - a < b - visible {
+                    range.start
+                } else {
+                    range.end
+                };
+            }
+        }
         let mut result = self.range.start;
         for span in &self.spans {
             if visible >= span.visible.start && visible <= span.visible.end {

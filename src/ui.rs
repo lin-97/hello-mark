@@ -170,7 +170,8 @@ impl Editor {
                     ("新建文档", Command::NewFile),
                     ("打开文件…", Command::OpenFile),
                     ("打开文件夹…", Command::OpenFolder),
-                    ("另存副本…", Command::SaveCopy),
+                    ("保存", Command::SaveFile),
+                    ("另存为…", Command::SaveAs),
                 ]
                 .into_iter()
                 .enumerate()
@@ -187,7 +188,8 @@ impl Editor {
                     .is_some_and(|path| self.prefs.favorites.contains(path));
                 menu.right(px(14.)).top(px(47.)).children(
                     [
-                        ("另存副本…", Command::SaveCopy),
+                        ("保存", Command::SaveFile),
+                        ("另存为…", Command::SaveAs),
                         ("定位标题", Command::Headings),
                         ("插入表格", Command::InsertTable),
                         ("插入代码块", Command::InsertCode),
@@ -343,9 +345,15 @@ impl Render for Editor {
         let paint = view.clone();
         let body = canvas(
             move |bounds, w, cx| {
-                view.update(cx, |this, _| {
-                    this.page
-                        .prepare(&mut this.docs[this.active], &mut this.syntax, bounds, p, w);
+                view.update(cx, |this, cx| {
+                    this.page.prepare(
+                        &mut this.docs[this.active],
+                        &mut this.syntax,
+                        bounds,
+                        p,
+                        w,
+                        Some(cx),
+                    );
                 });
             },
             move |bounds, (), w, cx| {
