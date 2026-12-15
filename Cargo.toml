@@ -1,6 +1,6 @@
 [package]
 name = "hellomark-preview"
-version = "2.0.0-rc.1"
+version = "2.0.0-rc.2"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -48,6 +48,9 @@ cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"
+
+[patch.crates-io]
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
 
 [profile.dev]
 debug = 0

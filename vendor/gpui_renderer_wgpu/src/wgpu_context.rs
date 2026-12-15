@@ -1,5 +1,6 @@
 #[cfg(not(target_family = "wasm"))]
-use crate::{WgpuRenderer, WgpuSurfaceConfig};
+// HelloMark: surface configuration is specific to the GPU renderer.
+use crate::wgpu_renderer::{WgpuRenderer, WgpuSurfaceConfig};
 #[cfg(not(target_family = "wasm"))]
 use anyhow::Context as _;
 #[cfg(not(target_family = "wasm"))]

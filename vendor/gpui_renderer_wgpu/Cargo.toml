@@ -43,10 +43,10 @@ name = "gpui_renderer_wgpu"
 path = "src/gpui_renderer_wgpu.rs"
 doctest = false
 
-[[bench]]
-name = "layout_line"
-path = "benches/layout_line.rs"
-harness = false
+# HelloMark: X11 software presentation on machines without a GPU.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13.2"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 
 [dependencies.anyhow]
 version = "1.0.86"

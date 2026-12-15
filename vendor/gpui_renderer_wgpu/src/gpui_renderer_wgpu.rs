@@ -12,4 +12,11 @@ pub use wgpu_context::*;
     any(test, feature = "bench-support", feature = "test-support")
 ))]
 pub use wgpu_renderer::WgpuHeadlessRenderer;
-pub use wgpu_renderer::{GpuContext, WgpuRenderer, WgpuSurfaceConfig};
+// HelloMark: keep the upstream GPU renderer on hardware-backed desktops.
+pub use wgpu_renderer::{GpuContext, WgpuSurfaceConfig};
+#[cfg(not(target_os = "linux"))]
+pub use wgpu_renderer::WgpuRenderer;
+#[cfg(target_os = "linux")]
+mod software;
+#[cfg(target_os = "linux")]
+pub use software::Renderer as WgpuRenderer;
