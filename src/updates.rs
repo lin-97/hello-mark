@@ -502,6 +502,48 @@ mod tests {
         assert_eq!(fs::read(saved).unwrap(), b"hello");
     }
 
+    // Exercise the same streaming verifier that receives the HTTP body.
+    #[test]
+    #[ignore = "requires installers from scripts/package.py"]
+    fn packaged_download_integrity() {
+        let version = Version::parse(CURRENT).unwrap();
+        let release = Path::new("release");
+        let mut formats = vec![extension(consts::OS, false)];
+        if cfg!(target_os = "linux") {
+            formats.push("deb");
+        }
+        for ext in formats {
+            let name = package(&version, consts::OS, consts::ARCH, ext);
+            let data = fs::read(release.join(&name)).unwrap();
+            let checksum = fs::read_to_string(release.join(format!("{name}.sha256"))).unwrap();
+            let update = Update {
+                version: version.clone(),
+                name,
+                package: Package {
+                    size: data.len() as u64,
+                    sha256: checksum.split_whitespace().next().unwrap().to_owned(),
+                },
+            };
+            let dir = tempfile::tempdir().unwrap();
+            let mut corrupt = data;
+            assert!(
+                update
+                    .save(dir.path(), &corrupt[..corrupt.len() - 1])
+                    .is_err()
+            );
+            corrupt[0] ^= 1;
+            assert!(update.save(dir.path(), corrupt.as_slice()).is_err());
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+            corrupt[0] ^= 1;
+            let file = update.save(dir.path(), corrupt.as_slice()).unwrap();
+            assert_eq!(fs::read(file).unwrap(), corrupt);
+            println!(
+                "PASS {} verified, truncated and modified copies rejected",
+                update.name
+            );
+        }
+    }
+
     #[test]
     #[ignore = "requires GitHub access or HELLOMARK_RELEASES_FIXTURE"]
     fn github_preview_channel() {

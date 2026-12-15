@@ -609,6 +609,10 @@ impl Editor {
         }
         window.focus(&self.focus, cx);
         self.changed(window, cx);
+        #[cfg(target_os = "macos")]
+        if matches!(action, EraseLeft | EraseRight | Newline) {
+            input::request_input_frame(window);
+        }
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
@@ -729,7 +733,8 @@ fn main() {
             && std::env::var_os("HELLOMARK_FIXTURES").is_some()
             && (matches!(
                 std::env::var("HELLOMARK_TIMED").as_deref(),
-                Ok("outline"
+                Ok("interactions"
+                    | "outline"
                     | "navigation"
                     | "tree"
                     | "opening"
@@ -810,6 +815,15 @@ fn main() {
                             cx,
                             mode.as_deref() == Ok("memory"),
                         );
+                    } else if mode.as_deref() == Ok("interactions") {
+                        // Hosted desktops may not send frame callbacks to hidden windows.
+                        w.spawn(cx, async move |cx| {
+                            cx.update(|w, cx| {
+                                verify::run(std::path::Path::new(&dir), handle, w, cx)
+                            })
+                            .unwrap();
+                        })
+                        .detach();
                     } else if mode.as_deref() == Ok("writing") {
                         verify::writing(handle, w, cx)
                     } else if mode.as_deref() == Ok("external") {
