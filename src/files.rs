@@ -130,8 +130,9 @@ impl Editor {
                         .is_some_and(|root| path.starts_with(root))
                         && !ws.paths.contains(&path)
                     {
-                        ws.paths.push(path);
-                        ws.paths.sort();
+                        let paths = std::sync::Arc::make_mut(&mut ws.paths);
+                        paths.push(path);
+                        paths.sort();
                         ws.refresh();
                     }
                     if editor.doc().id == id {

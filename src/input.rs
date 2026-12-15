@@ -79,7 +79,9 @@ impl EntityInputHandler for Editor {
         self.input().marked.clone().map(|r| self.utf16_range(r))
     }
     fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.input_mut().marked = None;
+        if self.input_mut().marked.take().is_some() && self.finder.is_some() {
+            self.refresh_hits(window, cx);
+        }
         self.changed(window, cx);
     }
     fn paste(&mut self, item: ClipboardItem, w: &mut Window, cx: &mut Context<Self>) {
@@ -109,7 +111,7 @@ impl EntityInputHandler for Editor {
             doc.replace(r, text)
         };
         if self.finder.is_some() {
-            self.refresh_hits()
+            self.refresh_hits(window, cx)
         } else {
             self.page.invalidate(local)
         }
@@ -140,7 +142,7 @@ impl EntityInputHandler for Editor {
             };
         }
         if self.finder.is_some() {
-            self.refresh_hits()
+            self.refresh_hits(window, cx)
         } else {
             self.page.invalidate(local)
         }
