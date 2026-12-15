@@ -274,7 +274,9 @@ impl Editor {
                 .child(
                     entry(
                         6,
-                        if self.updates.checking {
+                        if self.updates.downloading {
+                            "正在下载并校验…"
+                        } else if self.updates.checking {
                             "正在检查…"
                         } else {
                             "检查预览版更新…"

@@ -2,14 +2,16 @@
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 (root / ".tools").mkdir(exist_ok=True)
-out = Path(tempfile.mkdtemp(prefix="export-1x-", dir=root / ".tools"))
-legacy = "v1.6.1"
+parent = Path(sys.argv[1]) if len(sys.argv) > 1 else root / ".tools"
+out = Path(tempfile.mkdtemp(prefix="export-1x-", dir=parent))
+legacy = "0a6d326d817bea211a57a13ae1a74c6503e51f01"  # v1.6.1
 
 
 def source(name):

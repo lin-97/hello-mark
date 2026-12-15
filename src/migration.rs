@@ -82,7 +82,7 @@ impl Backup {
             Some(_) => "将恢复一份独立的未命名草稿。".into(),
             None => "备份里没有草稿。".into(),
         };
-        format!("{note}\n合并最近文件和收藏，采用备份中的主题、排版、图片和更新设置。")
+        format!("{note}\n全部导入会合并最近文件和收藏，采用备份中的主题、排版、图片和更新设置。")
     }
 
     // Runs on the background executor after the user confirms the import.
@@ -143,17 +143,19 @@ fn merge_paths(target: &mut Vec<PathBuf>, incoming: Vec<PathBuf>) {
 }
 
 impl Imported {
-    pub(crate) fn apply(self, prefs: &mut Preferences) -> Option<Document> {
-        prefs.theme = self.prefs.theme;
-        prefs.typography = Typography {
-            size: self.prefs.size,
-            width: self.prefs.width,
-            leading: self.prefs.leading,
-        };
-        prefs.save_images = self.prefs.save_images;
-        prefs.automatic = self.automatic;
-        merge_paths(&mut prefs.recent, self.recent);
-        merge_paths(&mut prefs.favorites, self.stars);
+    pub(crate) fn apply(self, prefs: &mut Preferences, include_settings: bool) -> Option<Document> {
+        if include_settings {
+            prefs.theme = self.prefs.theme;
+            prefs.typography = Typography {
+                size: self.prefs.size,
+                width: self.prefs.width,
+                leading: self.prefs.leading,
+            };
+            prefs.save_images = self.prefs.save_images;
+            prefs.automatic = self.automatic;
+            merge_paths(&mut prefs.recent, self.recent);
+            merge_paths(&mut prefs.favorites, self.stars);
+        }
         self.draft.map(|(doc, hash)| {
             prefs.imported_draft = Some(hash);
             doc
@@ -166,9 +168,15 @@ fn warn(w: &mut Window, cx: &mut Context<Editor>, title: &str, detail: &str) {
 }
 
 impl Editor {
-    pub fn accept_import(&mut self, mut data: Imported, w: &mut Window, cx: &mut Context<Self>) {
+    fn accept_import(
+        &mut self,
+        mut data: Imported,
+        include_settings: bool,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let warning = data.image_warning.take();
-        if let Some(doc) = data.apply(&mut self.prefs) {
+        if let Some(doc) = data.apply(&mut self.prefs, include_settings) {
             self.open_document(doc);
         }
         self.changed(w, cx);
@@ -180,7 +188,11 @@ impl Editor {
             drop(w.prompt(
                 PromptLevel::Info,
                 "已导入 1.x 数据",
-                Some("已有的同一份草稿不会重复打开。"),
+                Some(if include_settings {
+                    "已有的同一份草稿不会重复打开。"
+                } else {
+                    "已恢复独立草稿副本，保留当前设置、最近文件和收藏。"
+                }),
                 &["好"],
                 cx,
             ));
@@ -216,23 +228,36 @@ impl Editor {
                     return;
                 }
             };
+            let has_draft = backup.draft.is_some();
             let Ok(answer) = view.update_in(cx, |_, w, cx| {
+                let mut buttons = vec![PromptButton::new("全部导入")];
+                if has_draft {
+                    buttons.push(PromptButton::new("仅恢复草稿副本"));
+                }
+                buttons.push(PromptButton::cancel("取消"));
                 w.prompt(
                     PromptLevel::Info,
                     "导入 1.x 数据？",
                     Some(&backup.summary()),
-                    &[PromptButton::new("导入"), PromptButton::cancel("取消")],
+                    &buttons,
                     cx,
                 )
             }) else {
                 return;
             };
-            if !matches!(answer.await, Ok(0)) {
-                return;
-            }
+            let include_settings = match answer.await {
+                Ok(0) => true,
+                Ok(1) if has_draft => false,
+                _ => return,
+            };
             let Ok(task) = view.update_in(cx, |editor, _, cx| {
                 let dir = editor.drafts.clone();
-                let previous = editor.prefs.imported_draft.clone();
+                // An explicit copy also lets the user recover a draft they discarded.
+                let previous = if include_settings {
+                    editor.prefs.imported_draft.clone()
+                } else {
+                    None
+                };
                 cx.background_spawn(
                     async move { backup.prepare(dir.as_deref(), previous.as_deref()) },
                 )
@@ -241,7 +266,7 @@ impl Editor {
             };
             let result = task.await;
             let _ = view.update_in(cx, |editor, w, cx| match result {
-                Ok(data) => editor.accept_import(data, w, cx),
+                Ok(data) => editor.accept_import(data, include_settings, w, cx),
                 Err(e) => warn(w, cx, "未能导入 1.x 数据", &e.to_string()),
             });
         })
@@ -283,7 +308,7 @@ mod tests {
         };
         let data = load(None);
         assert!(data.image_warning.is_none());
-        let doc = data.apply(&mut prefs).unwrap();
+        let doc = data.apply(&mut prefs, true).unwrap();
         assert!(doc.dirty() && doc.path.is_none() && doc.bom);
         assert_eq!(prefs.recent.len(), 2);
         assert_eq!(prefs.favorites, vec![origin.clone()]);
@@ -305,6 +330,32 @@ mod tests {
     }
 
     #[test]
+    fn draft_only_import_keeps_preview_settings_and_lists() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("old.json");
+        fs::write(&file,r#"{"schema":"hellomark/1","draft":{"id":"new:test","raw":"草稿 🌏"},"prefs":{"theme":"dark","size":23,"saveImages":false},"recent":[],"stars":[],"automatic":true}"#).unwrap();
+        let mut prefs = Preferences::default();
+        prefs.recent.push(temp.path().join("当前.md"));
+        let old = prefs.clone();
+        let import = || {
+            Backup::read(&file)
+                .unwrap()
+                .prepare(Some(temp.path()), None)
+                .unwrap()
+        };
+        let doc = import().apply(&mut prefs, false).unwrap();
+        assert_eq!(doc.text, "草稿 🌏");
+        assert!(doc.dirty() && doc.path.is_none());
+        assert!(prefs.typography == old.typography && prefs.theme == old.theme);
+        assert!(prefs.save_images && !prefs.automatic);
+        assert_eq!(prefs.recent, old.recent);
+        assert_eq!(prefs.favorites, old.favorites);
+        storage::discard(temp.path(), doc.id).unwrap();
+        let restored = import().apply(&mut prefs, false).unwrap();
+        assert_eq!(restored.text, doc.text);
+    }
+
+    #[test]
     fn previous_preview_preferences_and_settings_only_export() {
         let mut prefs: Preferences =
             serde_json::from_str(r#"{"theme":"Dark","favorites":[],"recent":[]}"#).unwrap();
@@ -317,7 +368,7 @@ mod tests {
                 .unwrap()
                 .prepare(None, None)
                 .unwrap()
-                .apply(&mut prefs)
+                .apply(&mut prefs, true)
                 .is_none()
         );
         assert!(prefs.theme == Theme::Light && prefs.save_images && !prefs.automatic);
