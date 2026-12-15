@@ -1,5 +1,5 @@
-use crate::{document::Document, markdown::Kind};
-use std::collections::{HashMap, HashSet};
+use gpui::AppContext;
+use std::collections::HashMap;
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
 pub const LANGUAGES: [(&str, &str); 6] = [
@@ -38,8 +38,12 @@ pub(crate) const TOKENS: [&str; 12] = [
 
 #[derive(Default)]
 pub struct Syntax {
-    pub(crate) configs: HashMap<String, HighlightConfiguration>,
+    configs: HashMap<&'static str, Option<HighlightConfiguration>>,
+    // The editor queues grammars during layout. Exports must color synchronously.
+    requests: Option<Vec<&'static str>>,
     highlighter: Highlighter,
+    #[cfg(feature = "verify")]
+    pub colored: bool,
 }
 
 impl Syntax {
@@ -76,44 +80,60 @@ impl Syntax {
         Some(config)
     }
 
-    // Compile only the grammars likely to be needed for the first draw.
-    // Other code blocks still initialize lazily when they scroll into view.
-    pub fn prepare_visible(
-        doc: &Document,
-        mut height: f32,
-        mut loaded: HashSet<String>,
-    ) -> Vec<(String, HighlightConfiguration)> {
-        let mut configs = Vec::new();
-        for kind in &doc.index.rows {
-            if height <= 0. {
-                break;
-            }
-            height -= kind.estimate();
-            if let Kind::Code {
-                first: true, fence, ..
-            } = kind
-            {
-                let lang = doc.language(*fence).to_ascii_lowercase();
-                let name = canonical(&lang);
-                if loaded.insert(name.to_owned())
-                    && let Some(config) = Self::config(name)
-                {
-                    configs.push((name.to_owned(), config));
-                }
-            }
+    pub fn interactive() -> Self {
+        Self {
+            requests: Some(Vec::new()),
+            ..Self::default()
         }
-        configs
+    }
+
+    pub fn load_requested(&mut self, cx: &mut gpui::Context<crate::Editor>) {
+        let Some(requests) = &mut self.requests else {
+            return;
+        };
+        for name in requests.drain(..) {
+            let task = cx.background_spawn(async move { Self::config(name) });
+            cx.spawn(async move |view, cx| {
+                let config = task.await;
+                let _ = view.update(cx, |editor, cx| {
+                    editor.syntax.configs.insert(name, config);
+                    editor.page.recolor_code = true;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    #[cfg(feature = "verify")]
+    pub fn loaded(&self, name: &str) -> bool {
+        self.configs
+            .get(name)
+            .expect("missing visible grammar")
+            .is_some()
     }
 
     pub fn spans(&mut self, language: &str, src: &str) -> Option<Vec<(usize, Option<usize>)>> {
         let lower = language.to_ascii_lowercase();
         let name = canonical(&lower);
-        if !self.configs.contains_key(name) {
-            self.configs.insert(name.to_owned(), Self::config(name)?);
-        }
+        let &(name, _) = LANGUAGES
+            .iter()
+            .find(|(id, _)| !id.is_empty() && *id == name)?;
+        let config = self
+            .configs
+            .entry(name)
+            .or_insert_with(|| {
+                if let Some(requests) = &mut self.requests {
+                    requests.push(name);
+                    None
+                } else {
+                    Self::config(name)
+                }
+            })
+            .as_ref()?;
         let events = self
             .highlighter
-            .highlight(&self.configs[name], src.as_bytes(), None, |_| None)
+            .highlight(config, src.as_bytes(), None, |_| None)
             .ok()?;
         let mut stack = Vec::new();
         let mut runs = Vec::new();
@@ -128,6 +148,10 @@ impl Syntax {
                 }
             }
         }
+        #[cfg(feature = "verify")]
+        if runs.iter().any(|(_, token)| token.is_some()) {
+            self.colored = true;
+        }
         Some(runs)
     }
 }
@@ -136,14 +160,18 @@ impl Syntax {
 mod tests {
     use super::*;
     #[test]
-    fn prepare_only_uncached_languages_near_the_top() {
-        let raw = "```Python\npass\n```\n```py\npass\n```\n```js\n0\n```\n".to_owned()
-            + &"text\n".repeat(50)
-            + "```ts\n1\n```";
-        let doc = Document::new(String::new(), None, &raw);
-        let prepared = Syntax::prepare_visible(&doc, 800., HashSet::from(["js".into()]));
-        assert_eq!(prepared.len(), 1);
-        assert_eq!(prepared[0].0, "py");
+    fn interactive_grammar_is_queued_once_then_colors_current_text() {
+        let mut syntax = Syntax::interactive();
+        for lang in ["typescript", "TS", "ts", "", "unknown"] {
+            assert!(syntax.spans(lang, "const n = 1;").is_none());
+        }
+        assert_eq!(syntax.requests.as_mut().unwrap().pop(), Some("ts"));
+        syntax.configs.insert("ts", Syntax::config("ts"));
+        let text = "const changed = 42;";
+        let runs = syntax.spans("ts", text).unwrap();
+        assert_eq!(runs.iter().map(|(n, _)| n).sum::<usize>(), text.len());
+        assert!(runs.iter().any(|(_, token)| token.is_some()));
+        assert!(syntax.requests.unwrap().is_empty());
     }
 
     #[test]

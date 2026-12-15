@@ -376,6 +376,7 @@ pub struct Page {
     pub label: Option<(Bounds<Pixels>, usize)>,
     pub jump: Option<usize>,
     reset_heights: bool,
+    pub recolor_code: bool,
     pub reveal: bool,
     #[cfg(feature = "verify")]
     pub scroll_events: usize,
@@ -463,6 +464,11 @@ impl Page {
         self.bounds = bounds;
         self.left = f32::from(bounds.left()) + ((w - width) / 2.).round();
         let n = doc.index.rows.len();
+        // Keep hit testing on the previous frame valid until the next layout.
+        if std::mem::take(&mut self.recolor_code) {
+            self.rows
+                .retain(|i, _| !matches!(doc.index.rows.get(*i), Some(Kind::Code { .. })));
+        }
         if self.reset_heights || self.width != width || p != self.palette {
             self.reset_heights = false;
             let row = self.heights.at(doc.scroll);

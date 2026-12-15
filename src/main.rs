@@ -254,7 +254,7 @@ impl Editor {
             active: 0,
             untitled,
             page: Page::default(),
-            syntax: Syntax::default(),
+            syntax: Syntax::interactive(),
             dragging: false,
             zen: false,
             prefs: Preferences::load(),

@@ -468,6 +468,7 @@ impl Render for Editor {
                         w,
                         Some(cx),
                     );
+                    this.syntax.load_requested(cx);
                 });
             },
             move |bounds, (), w, cx| {

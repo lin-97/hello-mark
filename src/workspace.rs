@@ -1,5 +1,5 @@
 use crate::{
-    Command, Editor, Syntax, Theme,
+    Command, Editor, Theme,
     document::{Document, Selection},
     search,
 };
@@ -362,11 +362,8 @@ impl Editor {
             .iter()
             .filter_map(|doc| doc.path.clone())
             .collect();
-        let loaded = self.syntax.configs.keys().cloned().collect();
-        let height = f32::from(w.viewport_size().height);
-        let prepare_top = hit.is_none();
         let task = cx.background_spawn(async move {
-            let files = paths
+            paths
                 .into_iter()
                 .map(|path| {
                     let path = std::path::absolute(path)?;
@@ -378,19 +375,11 @@ impl Editor {
                     };
                     Ok::<_, std::io::Error>((path, document))
                 })
-                .collect::<Vec<_>>();
-            let configs = match files.last() {
-                Some(Ok((_, Some(doc)))) if prepare_top => {
-                    Syntax::prepare_visible(doc, height, loaded)
-                }
-                _ => Vec::new(),
-            };
-            (files, configs)
+                .collect::<Vec<_>>()
         });
         self.opening = Some(cx.spawn_in(w, async move |view, cx| {
-            let (files, configs) = task.await;
+            let files = task.await;
             let _ = view.update_in(cx, |editor, w, cx| {
-                editor.syntax.configs.extend(configs);
                 for file in files {
                     match file {
                         Ok((path, doc)) => {
