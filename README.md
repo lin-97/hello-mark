@@ -1,13 +1,18 @@
-<p align="center"><img src="assets/mark.png" width="72" height="72" alt=""></p>
+<p align="center"><img src="docs/images/hellomark.png" width="72" height="72" alt=""></p>
 
 <h1 align="center">HelloMark</h1>
 
-<p align="center">专注写作的原生 Markdown 编辑器，文档以 .md 文件保存在本地。</p>
+<p align="center">
+  <strong>为专注写作打造的高性能 Markdown 编辑器</strong><br>
+  在极简界面中直接编辑排版后的正文，文档以 .md 文件保存在本地。
+</p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
   <a href="#下载与安装"><strong>下载 2.0.0</strong></a> ·
+  <a href="#hellomark-2x">2.x 特点</a> ·
+  <a href="#性能实测">性能实测</a> ·
   <a href="#从-1x-升级">从 1.x 升级</a> ·
   <a href="#常用快捷键">常用快捷键</a>
 </p>
@@ -16,6 +21,38 @@
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/editor-dark.png">
   <img src="docs/images/editor-light.png" alt="HelloMark 在 macOS 中编辑摄影笔记，左侧是文件列表，中间是曝光参数表和 Python 代码，右侧是文档大纲。">
 </picture>
+
+## HelloMark 2.x
+
+HelloMark 从 1.x 的 Tauri 和 CodeMirror 6 迁移到 **Rust 和 GPUI Kit**，重写了桌面界面和编辑器内核。输入、排版和绘制都在原生窗口里完成。你可以继续使用原来的 Markdown 文件和图片目录。
+
+按 `⌘⇧Enter`（Windows 和 Linux 用 `Ctrl+Shift+Enter`）进入**专注模式**，隐藏文件栏、大纲和状态栏。按 `Esc` 恢复原来的布局，文字选区也会保留。代码块的语言菜单只在编辑该代码块时出现。
+
+### 从 1.x 到 2.x
+
+| 写作场景 | 1.x（1.6.1） | 2.x（2.0.0） |
+| --- | --- | --- |
+| 编辑表格 | 聚焦后切换到单行输入框 | 直接在单元格里写，行内格式随输入更新 |
+| 查找刚写的句子 | 文件夹搜索读取磁盘上已保存的内容 | 已打开的文件按当前编辑内容搜索，保存前也能定位 |
+| 同时写几篇文章 | 自动备份当前文档的一份草稿 | 分别备份多篇文档，重启后恢复各自的选区和阅读位置 |
+| 在 Mac 上导出 PDF | 在打印对话框中另存为 PDF | 从编辑器直接导出 A4 PDF |
+
+## 性能实测
+
+写长文时，HelloMark 只对屏幕上可见的内容及附近段落排版，滚动时再加载后面的图片。文件夹搜索在后台运行。
+
+在 Apple M5（16 GiB，macOS 27.0.1）上，2.0.0 打开 **1 MB** 和 **10 MB** 混合排版文档的首屏绘制耗时中位数分别为 **15.4 ms** 和 **31.9 ms**。每个文件测量 10 次，从发起打开到 CPU 生成首屏绘制指令。
+
+下表是同一台 Mac 上单字符插入的 P95 耗时，即 95% 的插入操作在这个时间内完成。
+
+| 输入位置 | 1.6.1 · 命令到浏览器同步布局 | 2.0.0 · 输入事件到原生绘制指令 |
+| --- | ---: | ---: |
+| 20 节文档首段 | 1.910 ms | 0.228 ms |
+| 350 节文档首段 | 2.470 ms | 0.214 ms |
+| 20 行表格首行 | 2.230 ms | 0.151 ms |
+| 1,000 行表格首行 | 2.780 ms | 0.136 ms |
+
+两个版本的计时终点和表格编辑方式不同。以上数据反映各自的编辑处理开销，不含屏幕显示时间，无法直接换算为提速倍数。[另见 2.0 候选版的 macOS 输入与画面呈现记录](docs/verification.md#rc3-中的-macos-输入)
 
 ## 下载与安装
 
@@ -35,8 +72,7 @@
 
 - 在**表格**里直接输入，按 `Tab` 换格。从电子表格粘贴多行数据时，表格会自动扩展。点进**代码块**，再点右上角的语言名称，可切换高亮语言或复制代码。
 - 直接**粘贴截图**。首次保存新文档时，HelloMark 默认将图片放在文档旁的 `assets/` 目录，用相对路径引用。选中文字后粘贴网址即可创建链接。
-- 从**文档大纲**跳到标题。进入专注模式后，按 `Esc` 即可恢复原来的侧栏布局。
-- 在**文件栏**右键新建、重命名或移动文件。搜索整个文件夹时，结果也包含已打开文档中未保存的修改。
+- 用**大纲**跳转到标题。在文件栏右键可新建、重命名或移动文件。
 - 从右上角的「更多」导出可离线阅读的 **HTML**。macOS 可直接导出 PDF，Windows 和 Linux 使用浏览器打印为 PDF。
 
 ### 草稿和原文件
@@ -70,7 +106,7 @@
 
 ## 从源码构建
 
-HelloMark 使用 Rust 和 GPUI Kit 构建，按可见区域排版，文件夹搜索在后台运行。开发时请安装稳定版 Rust 和系统编译工具，在仓库根目录执行以下命令。
+开发时请安装稳定版 Rust 和系统编译工具，在仓库根目录执行以下命令。
 
 ```sh
 cargo run --release --locked
