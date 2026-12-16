@@ -76,7 +76,7 @@ impl Document {
         if rows.clone().any(|i| {
             matches!(
                 self.kind(i),
-                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden
+                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden | Kind::Rule
             )
         }) {
             return Some(self.row());
@@ -249,7 +249,7 @@ impl Document {
         if r.clone().any(|i| {
             matches!(
                 self.kind(i),
-                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden
+                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden | Kind::Rule
             )
         }) {
             return Some(self.row());
@@ -302,7 +302,7 @@ impl Document {
                 Kind::Quote(q) => q.body,
                 Kind::List(item) => item.body,
                 Kind::Text => 0,
-                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden => continue,
+                Kind::Table { .. } | Kind::Code { .. } | Kind::Hidden | Kind::Rule => continue,
             };
             let base = self.base(row);
             let raw = self.raw(row);
@@ -376,7 +376,7 @@ impl Document {
         if self.text.byte_to_line(r.start) != self.text.byte_to_line(r.end) {
             return self.inline_rows(mark, close);
         }
-        if matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden) {
+        if matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden | Kind::Rule) {
             return Some(row);
         }
         let raw = self.raw(row);
@@ -428,7 +428,7 @@ impl Document {
         let selection = self.selection.range();
         let row = self.row();
         if self.text.byte_to_line(selection.start) != self.text.byte_to_line(selection.end)
-            || matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden)
+            || matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden | Kind::Rule)
         {
             return false;
         }
@@ -499,7 +499,7 @@ impl Document {
         let mut edits = vec![];
         for row in self.selected_rows() {
             let kind = &self.index.rows[row];
-            if matches!(kind, Kind::Code { .. } | Kind::Hidden) {
+            if matches!(kind, Kind::Code { .. } | Kind::Hidden | Kind::Rule) {
                 continue;
             }
             let raw = self.raw(row);

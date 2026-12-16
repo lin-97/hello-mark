@@ -128,6 +128,8 @@ pub fn window_buttons(maximized: bool, p: Palette) -> Div {
                 .font_family("Segoe MDL2 Assets")
                 .text_size(px(10.))
                 .text_color(p.ink())
+                // Match the Windows 11 caption corner so the close hover does not spill.
+                .when(area == Close && !maximized, |s| s.rounded_tr(px(8.)))
                 .hover(move |s| {
                     if area == Close {
                         s.bg(rgb(0xc42b1c)).text_color(rgb(0xffffff))
@@ -457,7 +459,7 @@ impl Render for Editor {
                         w,
                         cx,
                     );
-                    if !show_outline && let Some(thumb) = this.page.scrollbar(this.doc()) {
+                    if let Some(thumb) = this.page.scrollbar(this.doc()) {
                         let active = matches!(this.drag, Some(Drag::Scrollbar(_)));
                         let color = p.muted().opacity(if active { 0.8 } else { 0.45 });
                         w.paint_quad(fill(thumb, color).corner_radii(px(3.)));
@@ -492,32 +494,25 @@ impl Render for Editor {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::mouse_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
-                let d = &mut this.docs[this.active];
-                let before = this.page.current(d);
-                this.page
-                    .scroll(d, -f32::from(e.delta.pixel_delta(px(32.)).y));
-                let current = this.page.current(d);
-                let headings = &d.index.headings;
-                let selected = headings.partition_point(|h| h.0 <= current);
-                if selected > 0 && selected != headings.partition_point(|h| h.0 <= before) {
-                    this.outline
-                        .scroll_to_item(selected - 1, ScrollStrategy::Center);
-                }
+                let before = this.page.current(&this.docs[this.active]);
+                this.page.scroll(
+                    &mut this.docs[this.active],
+                    -f32::from(e.delta.pixel_delta(px(32.)).y),
+                );
+                this.follow_heading(before);
                 this.popup = None;
                 cx.notify()
             }))
             .child(body)
-            .when(!show_outline, |s| {
-                s.child(
-                    div()
-                        .absolute()
-                        .right_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(px(13.))
-                        .cursor_default(),
-                )
-            });
+            .child(
+                div()
+                    .absolute()
+                    .right_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(px(13.))
+                    .cursor_default(),
+            );
         let status = div()
             .h(px(36.))
             .flex_none()
@@ -595,7 +590,6 @@ impl Render for Editor {
             })
             .child(main)
             .when(!self.zen && self.prefs.sidebar, |s| {
-                let resizing = matches!(self.drag, Some(Drag::Sidebar(_)));
                 s.child(
                     div()
                         .id("sidebar-divider")
@@ -606,8 +600,6 @@ impl Render for Editor {
                         .bottom(px(8.))
                         .cursor(CursorStyle::ResizeLeftRight)
                         .px(px(3.))
-                        .when(resizing, |s| s.bg(p.active()))
-                        .hover(move |s| s.bg(p.active()))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, e: &MouseDownEvent, _, cx| {

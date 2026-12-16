@@ -179,8 +179,8 @@ impl Glyphs {
                 if v + CODE_PAD.len() == span.visible.start {
                     return span.source.start;
                 }
-                if v == span.visible.end + CODE_PAD.len() {
-                    return span.source.end;
+                if v > span.visible.end && v <= span.visible.end + CODE_PAD.len() {
+                    return span.after;
                 }
             }
         }
@@ -291,7 +291,8 @@ impl Row {
             Kind::Text if !doc.source_mode && doc.raw(i).is_empty() && doc.text.len_lines() > 1 => {
                 (size, style.paragraph_gap, 0., 0., 0.)
             }
-            Kind::Text if doc.source_mode => (15., 25., 0., 0., 0.),
+            Kind::Text | Kind::Rule if doc.source_mode => (15., 25., 0., 0., 0.),
+            Kind::Rule => (size, 28., 0., 0., 0.),
             Kind::Text => (size, line, 1., 1., 0.),
             Kind::Hidden => {
                 return Self {
@@ -431,6 +432,7 @@ pub struct Page {
     visible: Range<usize>,
     pub label: Option<(Bounds<Pixels>, usize)>,
     pub copy_code: Option<(Bounds<Pixels>, Range<usize>)>,
+    pub code_copied: bool,
     pub jump: Option<usize>,
     reset_heights: bool,
     pub recolor_code: bool,
@@ -712,7 +714,14 @@ impl Page {
         let src = offset - doc.base(row);
         let r = self.rows.get(&row)?;
         let g = r.nearest(src)?;
-        let point = g.position(g.cell.visible(src), r.lh);
+        let visible = g
+            .cell
+            .spans
+            .iter()
+            .find(|s| s.face.code && src == s.after && s.after > s.source.end)
+            .map(|s| s.visible.end + CODE_PAD.len())
+            .unwrap_or_else(|| g.cell.visible(src));
+        let point = g.position(visible, r.lh);
         let x = self.left + g.x + g.inset + f32::from(point.x);
         let y = self.y(doc, row) + r.top + f32::from(point.y);
         Some(rect(x, y + 3., 1.7, r.lh - 6.))
@@ -785,6 +794,13 @@ impl Page {
             }
             match doc.kind(i) {
                 Kind::Hidden => continue,
+                Kind::Rule if !doc.source_mode => {
+                    window.paint_quad(fill(
+                        rect(x, y + (r.height / 2.).round(), w, 1.),
+                        p.grid(),
+                    ));
+                    continue;
+                }
                 Kind::Table { header, .. } => {
                     if *header {
                         window.paint_quad(fill(rect(x, y, w, r.height), p.block()));
@@ -834,7 +850,7 @@ impl Page {
                         let label = language_info(&lang).map_or(lang.as_str(), |(_, label)| label);
                         let mut right = x + w - 7.;
                         let top = y + r.height - 29.;
-                        let mut control = |text: String, dropdown: bool| {
+                        let mut control = |text: String, dropdown: bool, check: bool| {
                             let mut t = run(text.len(), Face::default(), &Kind::Text, p);
                             t.color = p.muted();
                             let line =
@@ -848,14 +864,25 @@ impl Page {
                             if bounds.contains(&window.mouse_position()) {
                                 window.paint_quad(fill(bounds, p.active()).corner_radii(px(5.)));
                             }
-                            let _ = line.paint(
-                                point(px(right + 7.), px(top + 2.)),
-                                px(20.),
-                                TextAlign::Left,
-                                None,
-                                window,
-                                cx,
-                            );
+                            if check {
+                                let _ = window.paint_svg(
+                                    rect(right + (width - 14.) / 2., top + 5., 14., 14.),
+                                    "icons/check.svg".into(),
+                                    None,
+                                    TransformationMatrix::unit(),
+                                    p.cursor(),
+                                    cx,
+                                );
+                            } else {
+                                let _ = line.paint(
+                                    point(px(right + 7.), px(top + 2.)),
+                                    px(20.),
+                                    TextAlign::Left,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            }
                             if dropdown {
                                 let _ = window.paint_svg(
                                     rect(right + width - 21., top + 5., 14., 14.),
@@ -870,10 +897,11 @@ impl Page {
                             bounds
                         };
                         let label: String = label.chars().take(12).collect();
-                        self.label = Some((control(label, true), *fence));
+                        self.label = Some((control(label, true, false), *fence));
                         let start = doc.base(fence + 1);
                         let end = base + r.glyphs[0].cell.range.end;
-                        self.copy_code = Some((control("复制".into(), false), start..end));
+                        self.copy_code =
+                            Some((control("复制".into(), false, self.code_copied), start..end));
                     }
                 }
                 Kind::Quote(_) => {}

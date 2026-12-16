@@ -75,7 +75,7 @@ Drag a Markdown file into the window and click anywhere in the formatted text to
 - Type directly in a **table** and move between cells with `Tab`. Paste rows from a spreadsheet to expand the table. Click inside a **code block** to show separate copy and language controls in its lower right corner.
 - **Paste a screenshot** into a new document. On first save, HelloMark puts images in an adjacent `assets/` folder by default and links them with relative paths. To create a link, select text and paste a URL.
 - HelloMark requests remote images from their hosts as you scroll. To disable this, turn off **Load remote images** in **Settings → Editing & Files**.
-- Drag the right edge of the file sidebar to resize it. Long documents show a scrollbar when the **outline** is closed or there are no headings.
+- Drag the right edge of the file sidebar to resize it. Long documents keep a scrollbar even when the **outline** is open.
 - Jump to a heading from the **outline**. Right-click in the file tree to create, rename or move files.
 - Open the top-right **More** menu to export a standalone HTML file for offline reading. Export a PDF directly on macOS, or print to PDF from your browser on Windows and Linux.
 

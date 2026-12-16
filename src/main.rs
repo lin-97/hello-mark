@@ -41,7 +41,7 @@ use gpui::*;
 use highlight::Syntax;
 use layout::Page;
 use markdown::Kind;
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 use unicode_segmentation::UnicodeSegmentation;
 
 gpui::assets::icon_assets!(
@@ -148,6 +148,8 @@ struct Editor {
     popup: Option<Popup>,
     outline: UniformListScrollHandle,
     outline_view: Option<Entity<ui::OutlineView>>,
+    code_copied: u32,
+    code_copied_task: Option<Task<()>>,
 }
 
 // Keep menu actions and keyboard handling on the same editing path.
@@ -309,6 +311,8 @@ impl Editor {
             popup: None,
             outline: UniformListScrollHandle::new(),
             outline_view: None,
+            code_copied: 0,
+            code_copied_task: None,
         }
     }
     fn doc(&self) -> &Document {
@@ -690,6 +694,17 @@ impl Editor {
         !self.zen && self.prefs.show_outline && !self.doc().index.headings.is_empty()
     }
 
+    fn follow_heading(&mut self, before: usize) {
+        let d = &self.docs[self.active];
+        let current = self.page.current(d);
+        let headings = &d.index.headings;
+        let selected = headings.partition_point(|h| h.0 <= current);
+        if selected > 0 && selected != headings.partition_point(|h| h.0 <= before) {
+            self.outline
+                .scroll_to_item(selected - 1, ScrollStrategy::Center);
+        }
+    }
+
     fn sidebar_width(&self, window: &Window) -> f32 {
         self.prefs.sidebar_width.clamp(
             196.,
@@ -714,8 +729,7 @@ impl Editor {
             }
             return;
         }
-        if !self.outline_visible()
-            && let Some(thumb) = self.page.scrollbar(self.doc())
+        if let Some(thumb) = self.page.scrollbar(self.doc())
             && event.position.x >= self.page.bounds.right() - px(13.)
         {
             self.popup = None;
@@ -725,8 +739,10 @@ impl Editor {
                 thumb.size.height / 2.
             };
             self.drag = Some(Drag::Scrollbar(offset.into()));
+            let before = self.page.current(&self.docs[self.active]);
             self.page
                 .drag_scroll(&mut self.docs[self.active], event.position.y - offset);
+            self.follow_heading(before);
             cx.notify();
             return;
         }
@@ -736,6 +752,20 @@ impl Editor {
             let code = self.doc().text.byte_slice(range.clone()).to_string();
             cx.write_to_clipboard(ClipboardItem::new_string(code));
             self.popup = None;
+            self.page.code_copied = true;
+            self.code_copied = self.code_copied.wrapping_add(1);
+            let n = self.code_copied;
+            self.code_copied_task = Some(cx.spawn_in(w, async move |view, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(1500))
+                    .await;
+                let _ = view.update(cx, |editor, cx| {
+                    if editor.code_copied == n {
+                        editor.page.code_copied = false;
+                        cx.notify();
+                    }
+                });
+            }));
             cx.notify();
             return;
         }
@@ -798,8 +828,10 @@ impl Editor {
                 cx.notify();
             }
             Some(Drag::Scrollbar(offset)) => {
+                let before = self.page.current(&self.docs[self.active]);
                 self.page
                     .drag_scroll(&mut self.docs[self.active], event.position.y - px(offset));
+                self.follow_heading(before);
                 cx.notify();
             }
             Some(Drag::Text) if self.page.bounds.contains(&event.position) => {

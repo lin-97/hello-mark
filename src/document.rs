@@ -360,6 +360,9 @@ impl Document {
             .flat_map(|c| &c.spans)
             .find(|s| s.source.end == pos - base && s.after > s.source.end)
         {
+            if span.face.code {
+                return;
+            }
             self.selection = Selection::at(base + span.after);
         }
     }
@@ -381,6 +384,16 @@ impl Document {
                 }
                 if !right && r.start < offset && offset <= r.end {
                     return self.base(row) + r.start;
+                }
+            }
+            for span in &c.spans {
+                if span.face.code && span.after > span.source.end {
+                    if right && offset == span.source.end {
+                        return self.base(row) + span.after;
+                    }
+                    if !right && offset == span.after {
+                        return self.base(row) + span.source.end;
+                    }
                 }
             }
             let v = c.visible(offset);

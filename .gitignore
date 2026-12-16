@@ -1,6 +1,17 @@
+# Rust / packaging
 /target/
 /release/
 /.tools/
-/scripts/__pycache__/
+
+# Python scripts
+__pycache__/
+
+# Local leftovers (1.x / machine)
+node_modules/
+/src-tauri/
+/.cargo/
+test-results/
+
+# OS / logs
 .DS_Store
 *.log

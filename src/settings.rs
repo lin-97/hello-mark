@@ -212,6 +212,14 @@ fn code_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
             p,
             cx,
         ))
+        .child(stepper(
+            "行高",
+            format!("{:.1} 倍", style.code_leading),
+            style,
+            |s, d| s.code_leading = ((s.code_leading * 10.).round() + d).clamp(12., 20.) / 10.,
+            p,
+            cx,
+        ))
         .child(
             toggle("显示行号", style.line_numbers, p).on_click(cx.listener(|this, _, _, cx| {
                 let numbers = &mut this.prefs.typography.line_numbers;
@@ -348,11 +356,13 @@ impl Editor {
                             let defaults = Typography::default();
                             if tab == Tab::Code {
                                 style.code_size = defaults.code_size;
+                                style.code_leading = defaults.code_leading;
                                 style.line_numbers = defaults.line_numbers;
                                 style.dark_code = defaults.dark_code;
                             } else {
                                 *style = Typography {
                                     code_size: style.code_size,
+                                    code_leading: style.code_leading,
                                     line_numbers: style.line_numbers,
                                     dark_code: style.dark_code,
                                     ..defaults
