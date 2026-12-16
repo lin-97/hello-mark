@@ -202,6 +202,7 @@ fn typography_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> 
 }
 
 fn code_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
+    let code = p.code(style);
     div()
         .child(stepper(
             "代码字号",
@@ -220,10 +221,20 @@ fn code_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
             })),
         )
         .child(
+            toggle("始终使用深色代码块", style.dark_code, p).on_click(cx.listener(
+                |this, _, _, cx| {
+                    let dark = &mut this.prefs.typography.dark_code;
+                    *dark = !*dark;
+                    this.prefs.save();
+                    cx.notify();
+                },
+            )),
+        )
+        .child(
             div()
                 .mt(px(12.))
                 .p(px(16.))
-                .bg(p.block())
+                .bg(code.block())
                 .rounded(px(8.))
                 .font_family(BodyFont::Mono.family())
                 .text_size(px(style.code_size))
@@ -244,19 +255,19 @@ fn code_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
                                     div()
                                         .w(px(25.))
                                         .text_size(px(11.))
-                                        .text_color(p.subtle())
+                                        .text_color(code.subtle())
                                         .child((i + 1).to_string()),
                                 )
                             })
-                            .child(div().text_color(p.token(0)).child(keyword))
+                            .child(div().text_color(code.token(0)).child(keyword))
                             .child(
                                 div()
-                                    .text_color(if i == 0 { p.ink() } else { p.token(4) })
+                                    .text_color(if i == 0 { code.ink() } else { code.token(4) })
                                     .child(name),
                             )
                             .child(
                                 div()
-                                    .text_color(if i == 0 { p.token(1) } else { p.ink() })
+                                    .text_color(if i == 0 { code.token(1) } else { code.ink() })
                                     .child(value),
                             )
                     }),
@@ -338,10 +349,12 @@ impl Editor {
                             if tab == Tab::Code {
                                 style.code_size = defaults.code_size;
                                 style.line_numbers = defaults.line_numbers;
+                                style.dark_code = defaults.dark_code;
                             } else {
                                 *style = Typography {
                                     code_size: style.code_size,
                                     line_numbers: style.line_numbers,
+                                    dark_code: style.dark_code,
                                     ..defaults
                                 };
                             }
