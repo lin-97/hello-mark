@@ -147,7 +147,7 @@ macro_rules! commands {
 }
 
 commands! {
-    OpenSettings=>"secondary-,",
+    OpenSettings=>"secondary-,", ToggleFullscreen=>"f11",
     NewFile=>"secondary-n", OpenFile=>"secondary-o", SaveFile=>"secondary-s", SaveAs=>"secondary-shift-s", CloseFile=>"secondary-w", QuitApp=>"secondary-q",
     PrintFile=>"secondary-p", ExportPdf=>"secondary-shift-p", ExportHtml=>"secondary-shift-e",
     UndoEdit=>"secondary-z", RedoEdit=>"secondary-shift-z", CopyText=>"secondary-c", CutText=>"secondary-x", PasteText=>"secondary-v", AllText=>"secondary-a",
@@ -228,6 +228,7 @@ fn menus(cx: &mut App) {
         ]),
         Menu::new("视图").items([
             MenuItem::action("专注模式", ToggleFocus),
+            MenuItem::action("切换全屏", ToggleFullscreen),
             MenuItem::action("显示或隐藏文件栏", ToggleSidebar),
             MenuItem::action("显示或隐藏大纲", ToggleOutline),
             MenuItem::action("Markdown 源码", ToggleSource),
@@ -518,6 +519,7 @@ impl Editor {
                 *visible = !*visible;
                 self.prefs.save();
             }
+            ToggleFullscreen => window.toggle_fullscreen(),
             ToggleFocus => self.zen = !self.zen,
             EscapeMenu => self.zen = false,
             ToggleTheme => {

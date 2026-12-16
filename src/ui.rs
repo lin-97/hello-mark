@@ -350,6 +350,14 @@ impl Editor {
                         ("导出 HTML…", Command::ExportHtml),
                         ("导出 PDF…", Command::ExportPdf),
                         ("打印…", Command::PrintFile),
+                        (
+                            if w.is_fullscreen() {
+                                "退出全屏"
+                            } else {
+                                "进入全屏"
+                            },
+                            Command::ToggleFullscreen,
+                        ),
                         ("设置…", Command::OpenSettings),
                         ("关闭文档", Command::CloseFile),
                     ]
@@ -520,6 +528,8 @@ impl Render for Editor {
                         this.page.style = this.prefs.typography;
                         if this.page.width != 0. {
                             this.page.invalidate(None);
+                            // Reflow around the current reading position, even if the caret is off screen.
+                            this.page.reveal = false;
                         }
                     }
                     this.page.prepare(
