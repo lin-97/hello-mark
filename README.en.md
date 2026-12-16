@@ -71,7 +71,7 @@ The two versions use different timing endpoints and table editors. These measure
 Drag a Markdown file into the window and click anywhere in the formatted text to edit it. Press `⌘/` or `Ctrl+/` to check the source. Both views share the same undo history.
 
 - Select text and use the floating toolbar or right-click menu to format it or edit a link. To hide the toolbar, go to **Settings → Editing and Files**.
-- Body text defaults to 15 px with 1.6 line spacing. Set the font, size, line height, paragraph spacing and width in **Settings → Typography**. Adjust code size and line numbers under **Code Blocks**. Syntax highlighting supports Java, SQL, JavaScript, TypeScript, Python, Rust and JSON.
+- Body text defaults to 15 px with 1.6 line spacing. Set the font, size, line height, paragraph spacing and width in **Settings → Typography**. Under **Code Blocks**, adjust code size, show or hide line numbers, or keep code blocks dark even when the editor is light. Syntax highlighting supports Java, SQL, JavaScript, TypeScript, Python, Rust and JSON.
 - Type directly in a **table** and move between cells with `Tab`. Paste rows from a spreadsheet to expand the table. Click inside a **code block** to show separate copy and language controls in its lower right corner.
 - **Paste a screenshot** into a new document. On first save, HelloMark puts images in an adjacent `assets/` folder by default and links them with relative paths. To create a link, select text and paste a URL.
 - HelloMark requests remote images from their hosts as you scroll. To disable this, turn off **Load remote images** in **Settings → Editing & Files**.

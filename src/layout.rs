@@ -42,6 +42,9 @@ impl Palette {
     pub fn grid(self) -> Hsla {
         self.pair(0xdedfe2, 0x414247)
     }
+    pub fn code(self, style: Typography) -> Self {
+        Self(self.0 || style.dark_code)
+    }
     pub fn block(self) -> Hsla {
         self.pair(0xf6f7f8, 0x242529)
     }
@@ -258,7 +261,7 @@ impl Row {
     ) -> Self {
         let kind = doc.kind(i);
         let style = page.style;
-        let p = page.palette;
+        let p = page.row_palette(kind);
         let size = style.size;
         let line = (style.size * style.leading).round();
         let (font_size, lh, top, bottom, pad) = match kind {
@@ -438,6 +441,14 @@ pub struct Page {
 
 const MARGIN: f32 = 28.;
 impl Page {
+    fn row_palette(&self, kind: &Kind) -> Palette {
+        if matches!(kind, Kind::Code { .. }) {
+            self.palette.code(self.style)
+        } else {
+            self.palette
+        }
+    }
+
     #[cfg(feature = "verify")]
     pub fn has_visible_text(&self, doc: &Document) -> bool {
         self.visible.clone().any(|i| {
@@ -707,7 +718,7 @@ impl Page {
         Some(rect(x, y + 3., 1.7, r.lh - 6.))
     }
     fn highlight(
-        &self,
+        palette: Palette,
         origin: Point<Pixels>,
         g: &Glyphs,
         lh: f32,
@@ -739,9 +750,9 @@ impl Page {
                 window.paint_quad(fill(
                     b,
                     if marked {
-                        self.palette.cursor()
+                        palette.cursor()
                     } else {
-                        self.palette.pair(0xdadde0, 0x484b51)
+                        palette.pair(0xdadde0, 0x484b51)
                     },
                 ));
             }
@@ -750,7 +761,6 @@ impl Page {
     }
 
     pub fn paint(&mut self, doc: &Document, focused: bool, window: &mut Window, cx: &mut App) {
-        let p = self.palette;
         let x = self.left;
         let w = self.width;
         self.label = None;
@@ -760,6 +770,7 @@ impl Page {
             let r = &self.rows[&i];
             let y = self.y(doc, i);
             let base = doc.base(i);
+            let p = self.row_palette(doc.kind(i));
             let depth = match doc.kind(i) {
                 Kind::Quote(q) => q.depth,
                 Kind::List(item) => item.quote.depth,
@@ -968,7 +979,7 @@ impl Page {
                         let a = g.cell.visible(s.start.saturating_sub(base));
                         let b = g.cell.visible(s.end.saturating_sub(base));
                         if a < b {
-                            self.highlight(origin, g, r.lh, a..b, marked, window)
+                            Self::highlight(p, origin, g, r.lh, a..b, marked, window)
                         }
                     }
                 }
@@ -981,7 +992,7 @@ impl Page {
             && selection.is_empty()
             && let Some(c) = self.cursor(doc, doc.selection.head)
         {
-            window.paint_quad(fill(c, p.cursor()));
+            window.paint_quad(fill(c, self.row_palette(doc.kind(doc.row())).cursor()));
         }
     }
 }
