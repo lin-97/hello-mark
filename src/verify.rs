@@ -131,6 +131,8 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
     click(260., -84., w, cx);
     assert_eq!(view.read(cx).page.style.code_size, 15.);
     assert!(!view.read(cx).page.style.line_numbers);
+    click(260., -36., w, cx);
+    assert!(view.read(cx).page.style.dark_code);
     click(210., -190., w, cx);
     assert!(view.read(cx).page.style == style);
     click(-234., -136., w, cx);
