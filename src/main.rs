@@ -26,6 +26,7 @@ mod search;
 mod settings;
 mod storage;
 mod table;
+mod text_menu;
 mod ui;
 mod updates;
 #[cfg(feature = "verify")]
@@ -74,6 +75,23 @@ gpui::assets::icon_assets!(
         Star,
         Zap,
         X,
+        Bold,
+        Italic,
+        Underline,
+        Strikethrough,
+        Link,
+        RemoveFormatting,
+        Scissors,
+        Clipboard,
+        ClipboardPaste,
+        ClipboardType,
+        SquareDashed,
+        SquareDashedBottomCode,
+        Quote,
+        List,
+        ListOrdered,
+        ListTodo,
+        Table,
         Copy
     ]
 );
@@ -86,6 +104,7 @@ enum Popup {
     More,
     Brand,
     Context(Point<Pixels>),
+    Selection(Point<Pixels>),
 }
 
 #[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -97,6 +116,13 @@ enum Theme {
     Light,
     #[serde(alias = "dark")]
     Dark,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Drag {
+    Text,
+    Sidebar(f32),
+    Scrollbar(f32),
 }
 
 struct Editor {
@@ -112,7 +138,7 @@ struct Editor {
     untitled: usize,
     page: Page,
     syntax: Syntax,
-    dragging: bool,
+    drag: Option<Drag>,
     zen: bool,
     prefs: Preferences,
     updates: updates::Updates,
@@ -157,6 +183,7 @@ commands! {
     ExtendStart=>"secondary-shift-left",ExtendEnd=>"secondary-shift-right",
     EraseLeft=>"backspace",EraseRight=>"delete",Newline=>"enter",NextCell=>"tab",PrevCell=>"shift-tab",
     ToggleFocus=>"secondary-shift-enter", EscapeMenu=>"escape", ToggleSource=>"secondary-/",ToggleTheme=>"secondary-shift-t",
+    UnderlineText=>"secondary-u", EditLink=>"secondary-alt-k", ClearFormat=>"secondary-alt-0", CopyPlain=>"secondary-shift-c",
     BoldText=>"secondary-b",ItalicText=>"secondary-i",InsertTable=>"secondary-alt-t",InsertCode=>"secondary-alt-c",AfterBlock=>"secondary-enter",
     Quick=>"secondary-k", Recents=>"secondary-alt-o", Favorites=>"secondary-alt-s", ToggleStar=>"secondary-d", Find=>"secondary-f",
     Headings=>"secondary-shift-k", SearchFolder=>"secondary-shift-f",OpenFolder=>"secondary-shift-o",
@@ -195,6 +222,7 @@ fn menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("剪切", CutText),
             MenuItem::action("复制", CopyText),
+            MenuItem::action("复制为纯文本", CopyPlain),
             MenuItem::action("粘贴", PasteText),
             MenuItem::action("粘贴纯文本", PastePlain),
             MenuItem::action("全选", AllText),
@@ -206,8 +234,11 @@ fn menus(cx: &mut App) {
         Menu::new("格式").items([
             MenuItem::action("加粗", BoldText),
             MenuItem::action("斜体", ItalicText),
+            MenuItem::action("下划线", UnderlineText),
             MenuItem::action("删除线", StrikeText),
             MenuItem::action("行内代码", InlineCode),
+            MenuItem::action("链接…", EditLink),
+            MenuItem::action("清除格式", ClearFormat),
             MenuItem::separator(),
             MenuItem::action("正文", Paragraph),
             MenuItem::action("标题 1", Heading1),
@@ -262,7 +293,7 @@ impl Editor {
             untitled,
             page: Page::default(),
             syntax: Syntax::interactive(),
-            dragging: false,
+            drag: None,
             zen: false,
             prefs: Preferences::load(),
             updates: updates::Updates::default(),
@@ -295,7 +326,7 @@ impl Editor {
                     .scroll_to_item(section - 1, ScrollStrategy::Center);
             }
         }
-        self.dragging = false;
+        self.drag = None;
         self.popup = None;
     }
     fn open_document(&mut self, doc: Document) {
@@ -416,6 +447,9 @@ impl Editor {
             }
         };
         d.navigate(new, extend);
+        if !extend {
+            d.finish_caret();
+        }
         self.page.reveal = true;
     }
 
@@ -426,7 +460,7 @@ impl Editor {
         }
         if action == OpenSettings {
             self.finder = None;
-            self.dragging = false;
+            self.drag = None;
             self.popup = Some(Popup::Settings(settings::Tab::Typography));
             cx.notify();
             return;
@@ -548,9 +582,13 @@ impl Editor {
                     head: d.text.len_bytes(),
                 }
             }
-            CopyText | CutText => {
+            CopyText | CutText | CopyPlain => {
                 if !range.is_empty() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(d.copy()));
+                    cx.write_to_clipboard(ClipboardItem::new_string(if action == CopyPlain {
+                        d.copy_plain()
+                    } else {
+                        d.copy()
+                    }));
                     if action == CutText {
                         self.page.invalidate(d.replace(range, ""))
                     }
@@ -598,10 +636,17 @@ impl Editor {
             }
             NextCell => self.page.invalidate(d.replace(range, "    ")),
             PrevCell => {}
-            BoldText | ItalicText | InlineCode | StrikeText => {
+            EditLink => {
+                if d.can_link() {
+                    self.show_finder(EditLink, window, cx);
+                }
+            }
+            ClearFormat => self.page.invalidate(d.clear_formatting()),
+            BoldText | ItalicText | UnderlineText | InlineCode | StrikeText => {
                 let mark = match action {
                     BoldText => "**",
                     ItalicText => "*",
+                    UnderlineText => "<u>",
                     InlineCode => "`",
                     _ => "~~",
                 };
@@ -629,10 +674,27 @@ impl Editor {
         }
         window.focus(&self.focus, cx);
         self.changed(window, cx);
+        if matches!(
+            action,
+            ExtendLeft | ExtendRight | ExtendUp | ExtendDown | ExtendStart | ExtendEnd
+        ) {
+            self.selection_toolbar();
+        }
         #[cfg(target_os = "macos")]
         if matches!(action, EraseLeft | EraseRight | Newline) {
             input::begin_input_frame(window);
         }
+    }
+
+    fn outline_visible(&self) -> bool {
+        !self.zen && self.prefs.show_outline && !self.doc().index.headings.is_empty()
+    }
+
+    fn sidebar_width(&self, window: &Window) -> f32 {
+        self.prefs.sidebar_width.clamp(
+            196.,
+            (f32::from(window.viewport_size().width) - 500.).clamp(196., 460.),
+        )
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
@@ -644,11 +706,37 @@ impl Editor {
                 if !(r.start..=r.end).contains(&pos) {
                     d.navigate(pos, false)
                 }
+                d.finish_caret();
                 self.popup = Some(Popup::Context(event.position));
-                self.dragging = false;
+                self.drag = None;
                 w.notify_text_selection_changed(&self.focus);
                 cx.notify();
             }
+            return;
+        }
+        if !self.outline_visible()
+            && let Some(thumb) = self.page.scrollbar(self.doc())
+            && event.position.x >= self.page.bounds.right() - px(13.)
+        {
+            self.popup = None;
+            let offset = if (thumb.top()..=thumb.bottom()).contains(&event.position.y) {
+                event.position.y - thumb.top()
+            } else {
+                thumb.size.height / 2.
+            };
+            self.drag = Some(Drag::Scrollbar(offset.into()));
+            self.page
+                .drag_scroll(&mut self.docs[self.active], event.position.y - offset);
+            cx.notify();
+            return;
+        }
+        if let Some((bounds, range)) = &self.page.copy_code
+            && bounds.contains(&event.position)
+        {
+            let code = self.doc().text.byte_slice(range.clone()).to_string();
+            cx.write_to_clipboard(ClipboardItem::new_string(code));
+            self.popup = None;
+            cx.notify();
             return;
         }
         if let Some((bounds, fence)) = self.page.label
@@ -673,7 +761,7 @@ impl Editor {
                 return;
             }
             d.navigate(pos, event.modifiers.shift);
-            self.dragging = true;
+            self.drag = Some(Drag::Text);
             if event.click_count >= 2 {
                 let row = d.row();
                 let base = d.base(row);
@@ -695,24 +783,63 @@ impl Editor {
                     anchor: base + cell.source(span.start),
                     head: base + cell.source(span.end),
                 };
-                self.dragging = false;
+                self.drag = None;
+                self.selection_toolbar();
             }
             w.notify_text_selection_changed(&self.focus);
         }
         cx.notify();
     }
     fn mouse_move(&mut self, event: &MouseMoveEvent, w: &mut Window, cx: &mut Context<Self>) {
-        if self.dragging && event.dragging() {
-            let d = &mut self.docs[self.active];
-            if let Some(pos) = self.page.hit(d, event.position)
-                && pos != d.selection.head
-            {
-                d.navigate(pos, true);
-                w.notify_text_selection_changed(&self.focus);
+        match self.drag {
+            Some(Drag::Sidebar(offset)) => {
+                self.prefs.sidebar_width = f32::from(event.position.x) - offset;
+                self.prefs.sidebar_width = self.sidebar_width(w).round();
                 cx.notify();
             }
+            Some(Drag::Scrollbar(offset)) => {
+                self.page
+                    .drag_scroll(&mut self.docs[self.active], event.position.y - px(offset));
+                cx.notify();
+            }
+            Some(Drag::Text) if self.page.bounds.contains(&event.position) => {
+                let d = &mut self.docs[self.active];
+                if let Some(pos) = self.page.hit(d, event.position)
+                    && pos != d.selection.head
+                {
+                    d.navigate(pos, true);
+                    w.notify_text_selection_changed(&self.focus);
+                    cx.notify();
+                }
+            }
+            _ => {}
         }
     }
+    fn mouse_up(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        match self.drag.take() {
+            Some(Drag::Sidebar(_)) => self.prefs.save(),
+            Some(Drag::Text) => {
+                self.docs[self.active].finish_caret();
+                w.notify_text_selection_changed(&self.focus);
+                self.selection_toolbar();
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+}
+
+fn http_agent(seconds: u64) -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        .timeout_global(Some(std::time::Duration::from_secs(seconds)))
+        .user_agent(concat!("HelloMark/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .new_agent()
 }
 
 fn main() {

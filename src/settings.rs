@@ -1,16 +1,23 @@
-use crate::{Command, Editor, Popup, Theme, layout::Palette, ui::icon, workspace::Typography};
+use crate::{
+    Command, Editor, Popup, Theme,
+    layout::Palette,
+    ui::icon,
+    workspace::{BodyFont, Typography},
+};
 use gpui::{prelude::*, *};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab {
     Typography,
+    Code,
     Appearance,
     Files,
     Updates,
 }
 
-const TABS: [(Tab, &str); 4] = [
+const TABS: [(Tab, &str); 5] = [
     (Tab::Typography, "排版"),
+    (Tab::Code, "代码块"),
     (Tab::Appearance, "外观"),
     (Tab::Files, "编辑与文件"),
     (Tab::Updates, "更新"),
@@ -64,77 +71,197 @@ fn toggle(label: &'static str, enabled: bool, p: Palette) -> Stateful<Div> {
         )
 }
 
+fn stepper(
+    label: &'static str,
+    value: String,
+    style: Typography,
+    adjust: impl Fn(&mut Typography, f32),
+    p: Palette,
+    cx: &mut Context<Editor>,
+) -> Div {
+    let step = |delta: f32, text: &'static str| {
+        let mut next = style;
+        adjust(&mut next, delta);
+        div()
+            .id((label, usize::from(delta > 0.)))
+            .role(Role::Button)
+            .aria_label(format!(
+                "{}{label}",
+                if delta > 0. { "增加" } else { "减小" }
+            ))
+            .size(px(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(16.))
+            .rounded(px(5.))
+            .child(text)
+            .when(next == style, |s| s.opacity(0.35))
+            .when(next != style, |s| {
+                s.cursor_pointer()
+                    .hover(move |s| s.bg(p.active()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.prefs.typography = next;
+                        this.prefs.save();
+                        cx.notify();
+                    }))
+            })
+    };
+    row(label).child(
+        div()
+            .flex()
+            .items_center()
+            .bg(p.rail())
+            .rounded(px(7.))
+            .p(px(2.))
+            .child(step(-1., "−"))
+            .child(div().w(px(76.)).text_center().child(value))
+            .child(step(1., "+")),
+    )
+}
+
 fn typography_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
-    let mut body = div().flex().flex_col();
-    for (i, (label, value)) in [
-        ("正文字号", format!("{} px", style.size)),
-        ("行高", format!("{:.1} 倍", style.leading)),
-        ("正文宽度", format!("{} px", style.width)),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let step = |delta: f32, text: &'static str| {
-            let mut next = style;
-            match i {
-                0 => next.size = (style.size + delta).clamp(14., 24.),
-                1 => next.leading = ((style.leading * 10.).round() + delta).clamp(14., 22.) / 10.,
-                _ => next.width = (style.width + delta * 40.).clamp(560., 960.),
-            }
-            div()
-                .id((label, usize::from(delta > 0.)))
-                .role(Role::Button)
-                .aria_label(format!(
-                    "{}{label}",
-                    if delta > 0. { "增加" } else { "减小" }
-                ))
-                .size(px(28.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(16.))
-                .rounded(px(5.))
-                .child(text)
-                .when(next == style, |s| s.opacity(0.35))
-                .when(next != style, |s| {
-                    s.cursor_pointer()
-                        .hover(move |s| s.bg(p.active()))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.prefs.typography = next;
-                            this.prefs.save();
-                            cx.notify();
-                        }))
-                })
-        };
-        body = body.child(
-            row(label).child(
+    let fonts = [
+        (BodyFont::System, "系统"),
+        (BodyFont::Serif, "宋体"),
+        (BodyFont::Mono, "等宽"),
+    ];
+    div()
+        .flex()
+        .flex_col()
+        .child(
+            row("正文字体").child(
                 div()
                     .flex()
-                    .items_center()
                     .bg(p.rail())
                     .rounded(px(7.))
                     .p(px(2.))
-                    .child(step(-1., "−"))
-                    .child(div().w(px(76.)).text_center().child(value))
-                    .child(step(1., "+")),
+                    .children(fonts.map(|(font, label)| {
+                        action(label, p)
+                            .child(label)
+                            .when(style.body_font == font, |s| {
+                                s.bg(p.active()).hover(move |s| s.bg(p.active()))
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.prefs.typography.body_font = font;
+                                this.prefs.save();
+                                cx.notify();
+                            }))
+                    })),
             ),
-        );
-    }
-    body.child(
-        div()
-            .mt(px(12.))
-            .h(px(126.))
-            .flex()
-            .flex_col()
-            .justify_center()
-            .px(px(16.))
-            .bg(p.rail())
-            .rounded(px(8.))
-            .text_size(px(style.size))
-            .line_height(px((style.size * style.leading).round()))
-            .child("清晨的光落在书页上。")
-            .child("翻到下一页，继续写。"),
-    )
+        )
+        .child(stepper(
+            "正文字号",
+            format!("{} px", style.size),
+            style,
+            |s, d| s.size = (s.size + d).clamp(14., 24.),
+            p,
+            cx,
+        ))
+        .child(stepper(
+            "行高",
+            format!("{:.1} 倍", style.leading),
+            style,
+            |s, d| s.leading = ((s.leading * 10.).round() + d).clamp(14., 22.) / 10.,
+            p,
+            cx,
+        ))
+        .child(stepper(
+            "段间距",
+            format!("{} px", style.paragraph_gap),
+            style,
+            |s, d| s.paragraph_gap = (s.paragraph_gap + 2. * d).clamp(12., 36.),
+            p,
+            cx,
+        ))
+        .child(stepper(
+            "正文宽度",
+            format!("{} px", style.width),
+            style,
+            |s, d| s.width = (s.width + 40. * d).clamp(560., 960.),
+            p,
+            cx,
+        ))
+        .child(
+            div()
+                .mt(px(12.))
+                .h(px(104.))
+                .flex()
+                .flex_col()
+                .justify_center()
+                .px(px(16.))
+                .bg(p.rail())
+                .rounded(px(8.))
+                .overflow_hidden()
+                .font_family(style.body_font.family())
+                .text_size(px(style.size))
+                .line_height(px((style.size * style.leading).round()))
+                .child("清晨的光落在书页上。")
+                .child("翻到下一页，继续写。"),
+        )
+}
+
+fn code_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
+    div()
+        .child(stepper(
+            "代码字号",
+            format!("{} px", style.code_size),
+            style,
+            |s, d| s.code_size = (s.code_size + d).clamp(12., 22.),
+            p,
+            cx,
+        ))
+        .child(
+            toggle("显示行号", style.line_numbers, p).on_click(cx.listener(|this, _, _, cx| {
+                let numbers = &mut this.prefs.typography.line_numbers;
+                *numbers = !*numbers;
+                this.prefs.save();
+                cx.notify();
+            })),
+        )
+        .child(
+            div()
+                .mt(px(12.))
+                .p(px(16.))
+                .bg(p.block())
+                .rounded(px(8.))
+                .font_family(BodyFont::Mono.family())
+                .text_size(px(style.code_size))
+                .line_height(px(style.code_line()))
+                .children(
+                    [
+                        ("const ", "name = ", "\"HelloMark\""),
+                        ("", "alert", "(name)"),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (keyword, name, value))| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .when(style.line_numbers, |s| {
+                                s.child(
+                                    div()
+                                        .w(px(25.))
+                                        .text_size(px(11.))
+                                        .text_color(p.subtle())
+                                        .child((i + 1).to_string()),
+                                )
+                            })
+                            .child(div().text_color(p.token(0)).child(keyword))
+                            .child(
+                                div()
+                                    .text_color(if i == 0 { p.ink() } else { p.token(4) })
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .text_color(if i == 0 { p.token(1) } else { p.ink() })
+                                    .child(value),
+                            )
+                    }),
+                ),
+        )
 }
 
 impl Editor {
@@ -143,6 +270,7 @@ impl Editor {
     }
 
     pub fn settings_dialog(&self, tab: Tab, p: Palette, cx: &mut Context<Self>) -> Div {
+        let radius = px(13.);
         let close = cx.listener(|this, _, _, cx| {
             this.popup = None;
             cx.notify();
@@ -154,6 +282,7 @@ impl Editor {
             .flex()
             .flex_col()
             .px(px(12.))
+            .rounded_l(radius)
             .bg(p.rail())
             .border_r_1()
             .border_color(p.border())
@@ -198,13 +327,24 @@ impl Editor {
                     .font_weight(FontWeight::BOLD)
                     .child(title),
             )
-            .when(tab == Tab::Typography, |s| {
+            .when(matches!(tab, Tab::Typography | Tab::Code), |s| {
                 s.child(
                     action("恢复默认排版", p)
                         .text_color(p.muted())
                         .child("恢复默认")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.prefs.typography = Typography::default();
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let style = &mut this.prefs.typography;
+                            let defaults = Typography::default();
+                            if tab == Tab::Code {
+                                style.code_size = defaults.code_size;
+                                style.line_numbers = defaults.line_numbers;
+                            } else {
+                                *style = Typography {
+                                    code_size: style.code_size,
+                                    line_numbers: style.line_numbers,
+                                    ..defaults
+                                };
+                            }
                             this.prefs.save();
                             cx.notify();
                         })),
@@ -228,6 +368,7 @@ impl Editor {
         let content =
             match tab {
                 Tab::Typography => typography_panel(self.prefs.typography, p, cx),
+                Tab::Code => code_panel(self.prefs.typography, p, cx),
                 Tab::Appearance => div()
                     .child(
                         row("主题").child(
@@ -269,6 +410,15 @@ impl Editor {
                     ))
                     .child(view_toggle("专注模式", self.zen, Command::ToggleFocus)),
                 Tab::Files => div()
+                    .child(
+                        toggle("选中文字时显示工具栏", self.prefs.selection_toolbar, p).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.prefs.selection_toolbar = !this.prefs.selection_toolbar;
+                                this.prefs.save();
+                                cx.notify();
+                            }),
+                        ),
+                    )
                     .child(view_toggle(
                         "Markdown 源码",
                         self.doc().source_mode,
@@ -282,6 +432,15 @@ impl Editor {
                                 cx.notify();
                             }),
                         ),
+                    )
+                    .child(
+                        toggle("加载网络图片", self.prefs.network_images, p).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.prefs.network_images = !this.prefs.network_images;
+                                this.prefs.save();
+                                cx.notify();
+                            },
+                        )),
                     )
                     .child(
                         row("迁移旧版草稿与偏好").child(
@@ -340,9 +499,9 @@ impl Editor {
                 div()
                     .flex()
                     .w(px(610.))
-                    .h(px(390.))
+                    .h(px(448.))
                     .text_size(px(14.))
-                    .rounded(px(13.))
+                    .rounded(radius)
                     .overflow_hidden()
                     .bg(p.paper())
                     .shadow_lg()
