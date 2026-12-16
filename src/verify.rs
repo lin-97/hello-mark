@@ -128,10 +128,12 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
     );
     click(-234., -99., w, cx);
     click(265., -132., w, cx);
-    click(260., -84., w, cx);
-    assert_eq!(view.read(cx).page.style.code_size, 15.);
-    assert!(!view.read(cx).page.style.line_numbers);
+    click(265., -84., w, cx);
     click(260., -36., w, cx);
+    assert_eq!(view.read(cx).page.style.code_size, 14.);
+    assert_eq!(view.read(cx).page.style.code_leading, 1.4);
+    assert!(!view.read(cx).page.style.line_numbers);
+    click(260., 12., w, cx);
     assert!(view.read(cx).page.style.dark_code);
     click(210., -190., w, cx);
     assert!(view.read(cx).page.style == style);
@@ -198,7 +200,17 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
     draw(w, cx);
     assert!(view.read(cx).doc().scroll > 100.);
     load(view, w, cx, &format!("# 大纲\n{long}"));
+    draw(w, cx);
     assert!(view.read(cx).outline_visible());
+    let thumb = view.read(cx).page.scrollbar(view.read(cx).doc()).unwrap();
+    mouse(
+        w,
+        cx,
+        thumb.center(),
+        thumb.center() + point(px(0.), px(120.)),
+    );
+    draw(w, cx);
+    assert!(view.read(cx).doc().scroll > 100.);
     view.update(cx, |e, cx| e.command(Command::ToggleOutline, w, cx));
     draw(w, cx);
     assert!(!view.read(cx).outline_visible());
@@ -221,7 +233,7 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
         e.command(Command::Newline, w, cx);
         assert_eq!(e.doc().raw(0), "Hello [world](https://example.org)");
     });
-    println!("PASS selection toolbar, link input, sidebar resizing and conditional scrollbar");
+    println!("PASS selection toolbar, link input, sidebar resizing and scrollbar with outline");
     println!(
         "PASS full-width quick open, text context formatting, sidebar inset and settings dialog"
     );
@@ -454,13 +466,17 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     load(&view, w, cx, raw);
     let start = raw.find("number").unwrap();
     let a = caret(&view, cx, start);
-    let b = caret(&view, cx, start + 6);
-    for (from, to) in [(a, b), (b, a)] {
+    let inside = caret(&view, cx, start + 6);
+    let outside = caret(&view, cx, start + 7);
+    for (from, to) in [(a, inside), (inside, a)] {
         mouse(w, cx, from, to);
         draw(w, cx);
         assert_eq!(view.read(cx).doc().copy(), "number");
     }
-    mouse(w, cx, b, b);
+    mouse(w, cx, inside, inside);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().selection.head, start + 6);
+    mouse(w, cx, outside, outside);
     draw(w, cx);
     assert_eq!(view.read(cx).doc().selection.head, start + 7);
     view.update(cx, |e, cx| {
@@ -471,6 +487,14 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     });
     draw(w, cx);
     println!("PASS inline code padding, table selection, space and IME after closing marker");
+    let raw = "上\n---\n下";
+    load(&view, w, cx, raw);
+    assert_eq!(view.read(cx).doc().kind(1), &markdown::Kind::Rule);
+    let rule = caret(&view, cx, raw.find("---").unwrap());
+    mouse(w, cx, rule, rule);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().selection.head, raw.find("---").unwrap());
+    println!("PASS thematic break row remains editable");
     let raw = fixture("code");
     load(&view, w, cx, &raw);
     let before = caret(&view, cx, raw.find("后文").unwrap());

@@ -118,6 +118,17 @@ impl Cell {
                     }
                     face.underline = false;
                 }
+                Event::InlineHtml(t) if let Some((src, alt)) = html_img(t.as_ref()) => {
+                    cell.images.push((start..end, src));
+                    if let Some(alt) = alt {
+                        let a = start + alt.start;
+                        let b = start + alt.end;
+                        cell.push(line, a..b, face);
+                        if let Some(last) = cell.spans.last_mut() {
+                            last.after = end;
+                        }
+                    }
+                }
                 Event::Text(_) | Event::InlineHtml(_) => cell.push(line, start..end, face),
                 _ => {}
             }
@@ -272,6 +283,7 @@ pub enum Kind {
         last: bool,
         empty: bool,
     },
+    Rule,
     Hidden,
 }
 
@@ -311,6 +323,7 @@ impl Kind {
             Self::Code { first, last, .. } => {
                 code_line + if *first { 12. } else { 0. } + if *last { 12. } else { 0. }
             }
+            Self::Rule => 28.,
             Self::Hidden => 0.,
             _ => 30.,
         }
@@ -323,13 +336,32 @@ pub fn simple(line: &str) -> Kind {
         return Kind::Heading(level);
     }
     let quote = Quote::parse(line);
-    if let Some(item) = ListItem::parse(line, quote) {
+    if is_rule(line) {
+        Kind::Rule
+    } else if let Some(item) = ListItem::parse(line, quote) {
         Kind::List(item)
     } else if quote.depth != 0 {
         Kind::Quote(quote)
     } else {
         Kind::Text
     }
+}
+
+fn is_rule(line: &str) -> bool {
+    let s = line.trim();
+    let mut chars = s.chars();
+    let Some(marker) = chars.next().filter(|c| matches!(c, '-' | '*' | '_')) else {
+        return false;
+    };
+    let mut n = 1;
+    for c in chars {
+        if c == marker {
+            n += 1;
+        } else if !matches!(c, ' ' | '\t') {
+            return false;
+        }
+    }
+    n >= 3
 }
 
 pub fn raw_columns(line: &str) -> Vec<Range<usize>> {
@@ -568,9 +600,67 @@ impl Index {
     }
 }
 
+/// Read `src` / `alt` from an HTML `<img>` tag. Ranges are byte offsets into `tag`.
+fn html_img(tag: &str) -> Option<(String, Option<Range<usize>>)> {
+    let bytes = tag.as_bytes();
+    if bytes.len() < 4 || !tag[..4].eq_ignore_ascii_case("<img") {
+        return None;
+    }
+    match bytes.get(4) {
+        Some(b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>') => {}
+        _ => return None,
+    }
+    let src = html_attr(tag, "src")?;
+    let alt = html_attr(tag, "alt");
+    Some((tag[src].to_owned(), alt))
+}
+
+fn html_attr(tag: &str, name: &str) -> Option<Range<usize>> {
+    let lower = tag.to_ascii_lowercase();
+    let key = format!("{name}=");
+    let mut from = 0;
+    while let Some(rel) = lower[from..].find(&key) {
+        let at = from + rel;
+        let prev = lower[..at].chars().next_back();
+        if prev.is_some_and(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            from = at + 1;
+            continue;
+        }
+        let mut value = at + key.len();
+        let bytes = tag.as_bytes();
+        let quote = *bytes.get(value)?;
+        if quote == b'"' || quote == b'\'' {
+            value += 1;
+            let end = tag[value..].find(quote as char)? + value;
+            return Some(value..end);
+        }
+        let end = tag[value..]
+            .find(|c: char| c.is_ascii_whitespace() || c == '>')
+            .map_or(tag.len(), |i| value + i);
+        if end > value {
+            return Some(value..end);
+        }
+        return None;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thematic_breaks_are_rules() {
+        for line in ["---", "***", "___", "- - -", "  ***  "] {
+            assert_eq!(simple(line), Kind::Rule, "{line}");
+        }
+        assert!(matches!(simple("- item"), Kind::List(_)));
+        assert_eq!(simple("--"), Kind::Text);
+        assert_eq!(simple("| --- |"), Kind::Text);
+        assert!(matches!(simple("> ---"), Kind::Quote(_)));
+        let index = Index::build(&Rope::from_str("上\n---\n下"));
+        assert_eq!(index.rows[1], Kind::Rule);
+    }
+
     #[test]
     fn markup_boundaries() {
         let raw = "甲 **world** 乙 [链接](url) `foo`";
@@ -595,5 +685,19 @@ mod tests {
         );
         assert_eq!(index.headings, [(6, 2, "外".into())]);
         assert_eq!(index.rows.len(), 7);
+    }
+    #[test]
+    fn html_img_tags_become_pictures() {
+        let url = "https://www.runoob.com/wp-content/uploads/2013/12/249d73d5-5b6e-4530-9245-211959e6aeef.webp";
+        let raw = format!(r#"<img src="{url}" alt="Java / JDK / JRE / JVM 关系示意" width="544">"#);
+        let cell = Kind::Text.cells(&raw).remove(0);
+        assert_eq!(cell.images.len(), 1);
+        assert_eq!(cell.images[0].1, url);
+        assert_eq!(cell.text, "Java / JDK / JRE / JVM 关系示意");
+        assert!(html_img("<imagine src=\"x\">").is_none());
+        let tag = "<IMG SRC='a.png' ALT=图>";
+        let (src, alt) = html_img(tag).unwrap();
+        assert_eq!(src, "a.png");
+        assert_eq!(&tag[alt.unwrap()], "图");
     }
 }

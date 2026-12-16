@@ -565,10 +565,38 @@ fn caret_leaves_closed_marks_without_changing_selections_or_source() {
         d.navigate(end, false);
         d.finish_caret();
         d.paste_text(" a", true);
-        assert_eq!(d.raw(0), format!("{prefix}词{suffix} a。"));
+        if suffix.starts_with('`') {
+            assert_eq!(d.raw(0), format!("{prefix}词 a{suffix}。"));
+        } else {
+            assert_eq!(d.raw(0), format!("{prefix}词{suffix} a。"));
+        }
         d.source_mode = true;
         d.navigate(end, false);
         d.finish_caret();
         assert_eq!(d.selection.head, end);
     }
+}
+
+#[test]
+fn caret_outside_inline_code_does_not_inherit_format() {
+    for (prefix, suffix) in [("`", "`"), ("``", "``"), ("**`", "`**")] {
+        let raw = format!("{prefix}词{suffix}。");
+        let mut d = doc(&raw);
+        let after = prefix.len() + "词".len() + suffix.len();
+        d.navigate(after, false);
+        d.finish_caret();
+        d.paste_text(" a", true);
+        assert_eq!(d.raw(0), format!("{prefix}词{suffix} a。"));
+    }
+}
+
+#[test]
+fn neighbor_steps_inside_then_outside_inline_code() {
+    let mut d = doc("`abc`");
+    d.navigate(4, false);
+    d.finish_caret();
+    assert_eq!(d.selection.head, 4);
+    assert_eq!(d.neighbor(true), 5);
+    d.navigate(5, false);
+    assert_eq!(d.neighbor(false), 4);
 }

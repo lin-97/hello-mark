@@ -43,13 +43,14 @@ pub struct Typography {
     pub paragraph_gap: f32,
     pub width: f32,
     pub code_size: f32,
+    pub code_leading: f32,
     pub line_numbers: bool,
     pub dark_code: bool,
 }
 
 impl Typography {
     pub fn code_line(self) -> f32 {
-        (self.code_size * 1.6).ceil()
+        (self.code_size * self.code_leading).ceil()
     }
 }
 
@@ -61,7 +62,8 @@ impl Default for Typography {
             leading: 1.6,
             paragraph_gap: 18.,
             width: 760.,
-            code_size: 14.,
+            code_size: 13.,
+            code_leading: 1.3,
             line_numbers: true,
             dark_code: false,
         }
@@ -710,9 +712,13 @@ mod tests {
             !prefs.sidebar && prefs.selection_toolbar && style.line_numbers && !style.dark_code
         );
         assert_eq!((style.size, style.leading, style.width), (17., 1.8, 720.));
-        assert_eq!((style.code_size, style.paragraph_gap), (14., 18.));
+        assert_eq!(
+            (style.code_size, style.code_leading, style.paragraph_gap),
+            (13., 1.3, 18.)
+        );
         prefs.typography.body_font = super::BodyFont::Serif;
         prefs.typography.code_size = 16.;
+        prefs.typography.code_leading = 1.6;
         prefs.typography.paragraph_gap = 12.;
         prefs.typography.line_numbers = false;
         prefs.typography.dark_code = true;

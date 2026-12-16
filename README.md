@@ -10,7 +10,7 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
-  <a href="#下载与安装"><strong>下载 2.0.2</strong></a> ·
+  <a href="#下载与安装"><strong>下载 2.0.3</strong></a> ·
   <a href="#hellomark-2x">2.x 特点</a> ·
   <a href="#性能实测">性能实测</a> ·
   <a href="#从-1x-升级">从 1.x 升级</a> ·
@@ -71,11 +71,11 @@ HelloMark 从 1.x 的 Tauri 和 CodeMirror 6 迁移到 **Rust 和 GPUI Kit**，�
 把 Markdown 文件拖进窗口，直接在排版后的正文里编辑。按 `⌘/` 或 `Ctrl+/` 切换到源码，两种视图共用撤销历史。
 
 - 选中文字后，可用浮动工具栏或右键菜单调整格式、编辑链接。在**设置 → 编辑与文件**里可关闭浮动工具栏。
-- 默认正文为 15 px、1.6 倍行高。在**设置 → 排版**调整字体、字号、行高、段间距和正文宽度。在**设置 → 代码块**调整代码字号、显示或隐藏行号。开启「始终使用深色代码块」后，浅色正文也可搭配深色代码块。支持 Java、SQL、JavaScript、TypeScript、Python、Rust 和 JSON 高亮。
+- 默认正文为 15 px、1.6 倍行高。在**设置 → 排版**调整字体、字号、行高、段间距和正文宽度。在**设置 → 代码块**调整代码字号和行高、显示或隐藏行号。开启「始终使用深色代码块」后，浅色正文也可搭配深色代码块。支持 Java、SQL、JavaScript、TypeScript、Python、Rust 和 JSON 高亮。
 - 在**表格**里直接输入，按 `Tab` 换格。从电子表格粘贴多行数据时，表格会自动扩展。点进**代码块**，右下角可分别复制代码和切换高亮语言。
 - 直接**粘贴截图**。首次保存新文档时，HelloMark 默认将图片放在文档旁的 `assets/` 目录，用相对路径引用。选中文字后粘贴网址即可创建链接。
 - 网络图片进入视口时会向图片所在网站发起请求。可在**设置 → 编辑与文件**中关闭「加载网络图片」。
-- 拖动文件栏右边缘调整宽度。展开**大纲**时，正文滚动条自动隐藏。没有标题或收起大纲时，可拖动滚动条浏览长文。
+- 拖动文件栏右边缘调整宽度。长文在展开**大纲**时仍显示正文滚动条，可拖动浏览。
 - 用**大纲**跳转到标题。在文件栏右键可新建、重命名或移动文件。
 - 从右上角的「更多」导出可离线阅读的 **HTML**。macOS 可直接导出 PDF，Windows 和 Linux 使用浏览器打印为 PDF。
 
@@ -125,13 +125,13 @@ python3 scripts/package.py
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-linux-x64.tar.gz

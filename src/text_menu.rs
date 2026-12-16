@@ -68,7 +68,10 @@ impl Editor {
         if !self.prefs.selection_toolbar
             || d.source_mode
             || range.is_empty()
-            || matches!(d.kind(d.row()), Kind::Code { .. } | Kind::Hidden)
+            || matches!(
+                d.kind(d.row()),
+                Kind::Code { .. } | Kind::Hidden | Kind::Rule
+            )
         {
             return;
         }
@@ -191,7 +194,8 @@ impl Editor {
                 .child(row(CLIPBOARD));
         }
 
-        let format = !matches!(kind, Kind::Code { .. } | Kind::Hidden) && !doc.source_mode;
+        let format =
+            !matches!(kind, Kind::Code { .. } | Kind::Hidden | Kind::Rule) && !doc.source_mode;
         menu.when(format, |s| s.child(row(INLINE)).child(divider()))
             .children(CLIPBOARD.iter().map(|&(action, label, glyph)| {
                 let enabled = self.enabled(action);
