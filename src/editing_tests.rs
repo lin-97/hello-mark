@@ -542,3 +542,33 @@ fn link_dialog_preserves_titles_and_plain_copy_strips_markup_in_source() {
     assert_eq!(d.copy_plain(), "Hello world");
     assert_eq!(d.copy(), d.raw(0));
 }
+
+#[test]
+fn caret_leaves_closed_marks_without_changing_selections_or_source() {
+    for (prefix, suffix) in [
+        ("`", "`"),
+        ("``", "``"),
+        ("**", "**"),
+        ("_", "_"),
+        ("~~", "~~"),
+        ("<u>", "</u>"),
+        ("**`", "`**"),
+        ("[", "](https://example.org)"),
+    ] {
+        let raw = format!("{prefix}词{suffix}。");
+        let mut d = doc(&raw);
+        let end = prefix.len() + "词".len();
+        d.navigate(prefix.len(), false);
+        d.navigate(end, true);
+        d.finish_caret();
+        assert_eq!(d.copy(), "词");
+        d.navigate(end, false);
+        d.finish_caret();
+        d.paste_text(" a", true);
+        assert_eq!(d.raw(0), format!("{prefix}词{suffix} a。"));
+        d.source_mode = true;
+        d.navigate(end, false);
+        d.finish_caret();
+        assert_eq!(d.selection.head, end);
+    }
+}

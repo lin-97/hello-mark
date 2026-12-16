@@ -2,23 +2,28 @@ use gpui::AppContext;
 use std::collections::HashMap;
 use tree_sitter_highlight::{HighlightConfiguration, HighlightEvent, Highlighter};
 
-pub const LANGUAGES: [(&str, &str); 6] = [
+pub const LANGUAGES: [(&str, &str); 8] = [
     ("", "纯文本"),
     ("ts", "TypeScript"),
     ("js", "JavaScript"),
     ("rust", "Rust"),
     ("py", "Python"),
     ("json", "JSON"),
+    ("java", "Java"),
+    ("sql", "SQL"),
 ];
 
-pub fn canonical(name: &str) -> &str {
-    match name {
+pub fn language_info(name: &str) -> Option<(&'static str, &'static str)> {
+    let lower = name.to_ascii_lowercase();
+    let id = match lower.as_str() {
         "javascript" => "js",
         "typescript" => "ts",
         "python" => "py",
         "rs" => "rust",
-        _ => name,
-    }
+        "sqlite" | "sqlite3" | "mysql" | "postgres" | "postgresql" => "sql",
+        other => other,
+    };
+    LANGUAGES.iter().copied().find(|&(key, _)| key == id)
 }
 
 pub(crate) const TOKENS: [&str; 12] = [
@@ -73,6 +78,26 @@ impl Syntax {
                 tree_sitter_json::LANGUAGE,
                 tree_sitter_json::HIGHLIGHTS_QUERY.to_owned(),
             ),
+            "java" => (
+                tree_sitter_java::LANGUAGE,
+                tree_sitter_java::HIGHLIGHTS_QUERY.to_owned(),
+            ),
+            "sql" => (
+                tree_sitter_sqlite3::LANGUAGE,
+                // The editor shapes one line at a time. Without the preceding SELECT,
+                // SQL clause keywords are parsed as identifiers under an ERROR node.
+                format!(
+                    r#"{}
+                    (ERROR (identifier) @keyword (#match? @keyword "(?i)^({clauses})$"))
+                    (ERROR (identifier) @type (#match? @type "(?i)^({types})$"))"#,
+                    tree_sitter_sqlite3::HIGHLIGHTS_QUERY,
+                    clauses = "from|where|and|or|join|left|right|inner|outer|cross|full|on|\
+                               group|order|by|having|limit|offset|union|values|set|returning|\
+                               as|when|then|else|end|in|is|like|not|null|between|exists|distinct",
+                    types = "int|integer|bigint|smallint|decimal|float|double|real|\
+                             varchar|char|text|boolean|date|datetime|timestamp|blob"
+                ),
+            ),
             _ => return None,
         };
         let mut config = HighlightConfiguration::new(lang.into(), name, &query, "", "").ok()?;
@@ -114,11 +139,7 @@ impl Syntax {
     }
 
     pub fn spans(&mut self, language: &str, src: &str) -> Option<Vec<(usize, Option<usize>)>> {
-        let lower = language.to_ascii_lowercase();
-        let name = canonical(&lower);
-        let &(name, _) = LANGUAGES
-            .iter()
-            .find(|(id, _)| !id.is_empty() && *id == name)?;
+        let (name, _) = language_info(language).filter(|(id, _)| !id.is_empty())?;
         let config = self
             .configs
             .entry(name)
@@ -172,6 +193,44 @@ mod tests {
         assert_eq!(runs.iter().map(|(n, _)| n).sum::<usize>(), text.len());
         assert!(runs.iter().any(|(_, token)| token.is_some()));
         assert!(syntax.requests.unwrap().is_empty());
+    }
+
+    #[test]
+    fn java_and_sql_color_individual_editor_lines() {
+        let mut syntax = Syntax::default();
+        for (language, line, expected, kind) in [
+            ("Java", "public class Hello {", "public", "keyword"),
+            (
+                "java",
+                "    public static void main(String[] args) {",
+                "static",
+                "keyword",
+            ),
+            (
+                "java",
+                r#"    System.out.println("你好, Java");"#,
+                r#""你好, Java""#,
+                "string",
+            ),
+            ("SQL", "SELECT id, name", "SELECT", "keyword"),
+            ("mysql", "FROM users", "FROM", "keyword"),
+            ("SQL", "where enabled = 1", "where", "keyword"),
+            ("sql", "  id BIGINT PRIMARY KEY,", "BIGINT", "type"),
+            ("postgresql", "where name = '小林'", "'小林'", "string"),
+            ("sql", "SELECT 42;", "42", "number"),
+            ("sqlite", "-- 查询用户", "-- 查询用户", "comment"),
+        ] {
+            let runs = syntax.spans(language, line).unwrap();
+            let mut offset = 0;
+            let mut found = false;
+            for (len, token) in runs {
+                let part = &line[offset..offset + len];
+                found |= part == expected && token.map(|i| TOKENS[i]) == Some(kind);
+                offset += len;
+            }
+            assert_eq!(offset, line.len());
+            assert!(found, "{language}: missing {kind} for {expected} in {line}");
+        }
     }
 
     #[test]

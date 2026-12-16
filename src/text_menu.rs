@@ -65,7 +65,8 @@ impl Editor {
     pub fn selection_toolbar(&mut self) {
         let d = self.doc();
         let range = d.selection.range();
-        if d.source_mode
+        if !self.prefs.selection_toolbar
+            || d.source_mode
             || range.is_empty()
             || matches!(d.kind(d.row()), Kind::Code { .. } | Kind::Hidden)
         {

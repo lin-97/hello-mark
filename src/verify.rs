@@ -111,20 +111,57 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
     view.update(cx, |e, cx| e.command(Command::OpenSettings, w, cx));
     draw(w, cx);
     let center = point(w.viewport_size().width / 2., w.viewport_size().height / 2.);
-    for y in [-103., -55., -7.] {
-        let plus = center + point(px(265.), px(y));
-        mouse(w, cx, plus, plus);
+    let click = |x, y, w: &mut Window, cx: &mut App| {
+        let at = center + point(px(x), px(y));
+        mouse(w, cx, at, at);
         draw(w, cx);
+    };
+    click(256., -132., w, cx);
+    for y in [-84., -36., 12., 60.] {
+        click(265., y, w, cx);
     }
     let style = view.read(cx).page.style;
-    assert_eq!((style.size, style.leading, style.width), (18., 1.8, 800.));
-    let reset = center + point(px(210.), px(-161.));
-    mouse(w, cx, reset, reset);
-    draw(w, cx);
+    assert!(style.body_font == workspace::BodyFont::Mono);
+    assert_eq!(
+        (style.size, style.leading, style.paragraph_gap, style.width),
+        (16., 1.7, 20., 800.)
+    );
+    click(-234., -99., w, cx);
+    click(265., -132., w, cx);
+    click(260., -84., w, cx);
+    assert_eq!(view.read(cx).page.style.code_size, 15.);
+    assert!(!view.read(cx).page.style.line_numbers);
+    click(210., -190., w, cx);
+    assert!(view.read(cx).page.style == style);
+    click(-234., -136., w, cx);
+    click(210., -190., w, cx);
     assert!(view.read(cx).page.style == workspace::Typography::default());
-    let appearance = center + point(px(-234.), px(-70.));
-    mouse(w, cx, appearance, appearance);
+    assert_eq!(
+        (
+            view.read(cx).page.style.size,
+            view.read(cx).page.style.leading
+        ),
+        (15., 1.6)
+    );
+    click(-234., -25., w, cx);
+    click(260., -132., w, cx);
+    assert!(!view.read(cx).prefs.selection_toolbar);
+    view.update(cx, |e, cx| e.command(Command::EscapeMenu, w, cx));
     draw(w, cx);
+    mouse(w, cx, caret(view, cx, 6), caret(view, cx, 11));
+    draw(w, cx);
+    assert!(view.read(cx).popup.is_none());
+    right_click(w, cx, caret(view, cx, 8));
+    assert!(matches!(view.read(cx).popup, Some(Popup::Context(_))));
+    view.update(cx, |e, cx| {
+        e.command(Command::EscapeMenu, w, cx);
+        e.command(Command::OpenSettings, w, cx);
+    });
+    draw(w, cx);
+    click(-234., -25., w, cx);
+    click(260., -132., w, cx);
+    assert!(view.read(cx).prefs.selection_toolbar);
+    click(-234., -62., w, cx);
     assert!(matches!(
         view.read(cx).popup,
         Some(Popup::Settings(settings::Tab::Appearance))
@@ -411,6 +448,27 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
         }
     }
     println!("selection + replace forward and reverse 60/60");
+    let raw = "| JS | Java |\n|---|---|\n| `number` | `int` / `long` |";
+    load(&view, w, cx, raw);
+    let start = raw.find("number").unwrap();
+    let a = caret(&view, cx, start);
+    let b = caret(&view, cx, start + 6);
+    for (from, to) in [(a, b), (b, a)] {
+        mouse(w, cx, from, to);
+        draw(w, cx);
+        assert_eq!(view.read(cx).doc().copy(), "number");
+    }
+    mouse(w, cx, b, b);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().selection.head, start + 7);
+    view.update(cx, |e, cx| {
+        e.replace_text_in_range(None, " ", w, cx);
+        e.replace_and_mark_text_in_range(None, "shu", Some(3..3), w, cx);
+        e.replace_text_in_range(None, "数字", w, cx);
+        assert_eq!(e.doc().raw(2), "| `number` 数字 | `int` / `long` |");
+    });
+    draw(w, cx);
+    println!("PASS inline code padding, table selection, space and IME after closing marker");
     let raw = fixture("code");
     load(&view, w, cx, &raw);
     let before = caret(&view, cx, raw.find("后文").unwrap());

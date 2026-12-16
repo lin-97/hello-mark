@@ -447,6 +447,9 @@ impl Editor {
             }
         };
         d.navigate(new, extend);
+        if !extend {
+            d.finish_caret();
+        }
         self.page.reveal = true;
     }
 
@@ -703,6 +706,7 @@ impl Editor {
                 if !(r.start..=r.end).contains(&pos) {
                     d.navigate(pos, false)
                 }
+                d.finish_caret();
                 self.popup = Some(Popup::Context(event.position));
                 self.drag = None;
                 w.notify_text_selection_changed(&self.focus);
@@ -811,10 +815,14 @@ impl Editor {
             _ => {}
         }
     }
-    fn mouse_up(&mut self, cx: &mut Context<Self>) {
+    fn mouse_up(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         match self.drag.take() {
             Some(Drag::Sidebar(_)) => self.prefs.save(),
-            Some(Drag::Text) => self.selection_toolbar(),
+            Some(Drag::Text) => {
+                self.docs[self.active].finish_caret();
+                w.notify_text_selection_changed(&self.focus);
+                self.selection_toolbar();
+            }
             _ => {}
         }
         cx.notify();

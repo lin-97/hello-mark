@@ -1,9 +1,9 @@
 use crate::{
     document::Document,
     heights::Heights,
-    highlight::{LANGUAGES, Syntax, canonical},
+    highlight::{Syntax, language_info},
     markdown::{Alignment, Cell, Face, Kind},
-    workspace::Typography,
+    workspace::{BodyFont, Typography},
 };
 use gpui::*;
 use std::{collections::HashMap, ops::Range};
@@ -73,13 +73,7 @@ pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
 fn run(len: usize, face: Face, kind: &Kind, p: Palette) -> TextRun {
     let mono = face.code || matches!(kind, Kind::Code { .. });
     let mut font = if mono {
-        font(if cfg!(target_os = "macos") {
-            "Menlo"
-        } else if cfg!(windows) {
-            "Consolas"
-        } else {
-            "monospace"
-        })
+        font(BodyFont::Mono.family())
     } else {
         Font::default()
     };
@@ -101,7 +95,7 @@ fn run(len: usize, face: Face, kind: &Kind, p: Palette) -> TextRun {
         } else {
             p.ink()
         },
-        background_color: face.code.then(|| p.hover()),
+        background_color: None,
         underline: (face.link || face.underline).then(|| UnderlineStyle {
             thickness: px(1.),
             color: None,
@@ -112,6 +106,45 @@ fn run(len: usize, face: Face, kind: &Kind, p: Palette) -> TextRun {
             color: None,
         }),
     }
+}
+
+// This space exists only in the shaped row. Markdown, clipboard text and
+// cursor navigation keep using the document's original byte offsets.
+const CODE_PAD: &str = "\u{a0}";
+
+fn inline_runs(cell: &mut Cell, kind: &Kind, body: BodyFont, p: Palette) -> Vec<TextRun> {
+    let mut runs = Vec::with_capacity(cell.spans.len());
+    let mut padded = cell
+        .spans
+        .iter()
+        .any(|s| s.face.code)
+        .then(|| String::with_capacity(cell.text.len() + 2 * CODE_PAD.len()));
+    for span in &mut cell.spans {
+        let mut text = run(span.visible.len(), span.face, kind, p);
+        if !span.face.code {
+            text.font.family = body.family().into();
+        }
+        if let Some(line) = &mut padded {
+            if span.face.code {
+                line.push_str(CODE_PAD);
+                runs.push(run(CODE_PAD.len(), Face::default(), kind, p));
+            }
+            let start = line.len();
+            line.push_str(&cell.text[span.visible.clone()]);
+            span.visible = start..line.len();
+            if span.face.code {
+                line.push_str(CODE_PAD);
+                runs.push(text);
+                runs.push(run(CODE_PAD.len(), Face::default(), kind, p));
+                continue;
+            }
+        }
+        runs.push(text);
+    }
+    if let Some(line) = padded {
+        cell.text = line;
+    }
+    runs
 }
 
 struct Glyphs {
@@ -136,9 +169,18 @@ impl Glyphs {
     fn hit(&self, x: f32, y: f32, lh: f32) -> usize {
         let p = point(px(x), px(y.clamp(0., self.height - 1.)));
         let v = match self.line.closest_index_for_position(p, px(lh)) {
-            Err(edge) => return self.cell.source(edge),
-            Ok(index) => index,
+            Err(edge) | Ok(edge) => edge,
         };
+        for span in &self.cell.spans {
+            if span.face.code {
+                if v + CODE_PAD.len() == span.visible.start {
+                    return span.source.start;
+                }
+                if v == span.visible.end + CODE_PAD.len() {
+                    return span.source.end;
+                }
+            }
+        }
         // GPUI maps the entire final glyph to EOF once the pointer passes
         // its leading edge. Compare the actual last grapheme's two carets.
         if v == self.cell.text.len()
@@ -229,11 +271,11 @@ impl Row {
             ),
             Kind::Table { .. } => (15., 24., 8., 8., 10.),
             Kind::Code { first, last, .. } => (
-                14.,
-                23.,
+                style.code_size,
+                style.code_line(),
                 if *first { 12. } else { 0. },
                 if *last { 12. } else { 0. },
-                41.,
+                if style.line_numbers { 41. } else { 16. },
             ),
             Kind::List(item) => (
                 size,
@@ -244,7 +286,7 @@ impl Row {
             ),
             Kind::Quote(q) => (size, line, 1., 1., quote_pad(q.depth, width)),
             Kind::Text if !doc.source_mode && doc.raw(i).is_empty() && doc.text.len_lines() > 1 => {
-                (size, (line * 0.75).round(), 0., 0., 0.)
+                (size, style.paragraph_gap, 0., 0., 0.)
             }
             Kind::Text if doc.source_mode => (15., 25., 0., 0., 0.),
             Kind::Text => (size, line, 1., 1., 0.),
@@ -263,7 +305,7 @@ impl Row {
         let mut glyphs = Vec::new();
         let mut pictures = Vec::new();
         let mut x = 0.;
-        for (col, cell) in doc.cells(i).into_iter().enumerate() {
+        for (col, mut cell) in doc.cells(i).into_iter().enumerate() {
             let w = if let Kind::Table { widths, .. } = kind {
                 widths[col] * width
             } else {
@@ -283,10 +325,12 @@ impl Row {
                     })
                     .collect()
             } else {
-                cell.spans
-                    .iter()
-                    .map(|s| run(s.visible.len(), s.face, kind, p))
-                    .collect()
+                let body = if doc.source_mode {
+                    BodyFont::System
+                } else {
+                    style.body_font
+                };
+                inline_runs(&mut cell, kind, body, p)
             };
             let text = if cell.text.is_empty() {
                 " ".to_owned()
@@ -523,7 +567,7 @@ impl Page {
                         Kind::List(_) | Kind::Quote(_) | Kind::Text if !doc.source_mode => {
                             (self.style.size * self.style.leading).round() + 2.
                         }
-                        kind => kind.estimate(),
+                        kind => kind.estimate(self.style.code_line()),
                     })
                     .collect(),
             );
@@ -754,39 +798,40 @@ impl Page {
                         b.corner_radii.bottom_right = px(7.);
                     }
                     window.paint_quad(b);
-                    let number = (i - fence).to_string();
-                    let mut t = run(number.len(), Face::default(), &Kind::Text, p);
-                    t.color = p.subtle();
-                    let line = window
-                        .text_system()
-                        .shape_line(number.into(), px(11.), &[t], None);
-                    let _ = line.paint(
-                        point(px(x + 29.) - line.width, px(y + r.top)),
-                        px(r.lh),
-                        TextAlign::Left,
-                        None,
-                        window,
-                        cx,
-                    );
+                    if self.style.line_numbers {
+                        let number = (i - fence).to_string();
+                        let mut t = run(number.len(), Face::default(), &Kind::Text, p);
+                        t.color = p.subtle();
+                        let line =
+                            window
+                                .text_system()
+                                .shape_line(number.into(), px(11.), &[t], None);
+                        let _ = line.paint(
+                            point(px(x + 29.) - line.width, px(y + r.top)),
+                            px(r.lh),
+                            TextAlign::Left,
+                            None,
+                            window,
+                            cx,
+                        );
+                    }
                     if *last
                         && focused
                         && matches!(doc.kind(doc.row()),Kind::Code{fence:f,..} if f==fence)
                     {
                         let lang = doc.language(*fence);
-                        let label = LANGUAGES
-                            .iter()
-                            .find(|l| l.0 == canonical(&lang))
-                            .map_or(lang.as_str(), |l| l.1);
+                        let label = language_info(&lang).map_or(lang.as_str(), |(_, label)| label);
                         let mut right = x + w - 7.;
                         let top = y + r.height - 29.;
-                        let mut control = |text: String| {
+                        let mut control = |text: String, dropdown: bool| {
                             let mut t = run(text.len(), Face::default(), &Kind::Text, p);
                             t.color = p.muted();
                             let line =
                                 window
                                     .text_system()
                                     .shape_line(text.into(), px(12.), &[t], None);
-                            let width = f32::from(line.width) + 14.;
+                            let width =
+                                f32::from(line.width) + 14. + if dropdown { 18. } else { 0. };
                             right -= width;
                             let bounds = rect(right, top, width, 24.);
                             if bounds.contains(&window.mouse_position()) {
@@ -800,14 +845,24 @@ impl Page {
                                 window,
                                 cx,
                             );
+                            if dropdown {
+                                let _ = window.paint_svg(
+                                    rect(right + width - 21., top + 5., 14., 14.),
+                                    "icons/chevron-down.svg".into(),
+                                    None,
+                                    TransformationMatrix::unit(),
+                                    p.muted(),
+                                    cx,
+                                );
+                            }
                             right -= 4.;
                             bounds
                         };
                         let label: String = label.chars().take(12).collect();
-                        self.label = Some((control(format!("{label}  ﹀")), *fence));
+                        self.label = Some((control(label, true), *fence));
                         let start = doc.base(fence + 1);
                         let end = base + r.glyphs[0].cell.range.end;
-                        self.copy_code = Some((control("复制".into()), start..end));
+                        self.copy_code = Some((control("复制".into(), false), start..end));
                     }
                 }
                 Kind::Quote(_) => {}
@@ -883,9 +938,28 @@ impl Page {
             }
             for g in &r.glyphs {
                 let origin = point(px(x + g.x + g.inset), px(y + r.top));
-                let _ =
-                    g.line
-                        .paint_background(origin, px(r.lh), TextAlign::Left, None, window, cx);
+                for span in g.cell.spans.iter().filter(|s| s.face.code) {
+                    let start = g.position(span.visible.start - CODE_PAD.len(), r.lh);
+                    let end = g.position(span.visible.end + CODE_PAD.len(), r.lh);
+                    let height = (self.style.size + 5.).min(r.lh - 2.);
+                    let mut top = start.y;
+                    while top <= end.y {
+                        let x1 = if top == start.y { start.x } else { px(0.) };
+                        let x2 = if top == end.y {
+                            end.x
+                        } else {
+                            px(g.width - 2. * g.inset)
+                        };
+                        if x2 > x1 {
+                            let bounds = Bounds::new(
+                                origin + point(x1, top + px((r.lh - height) / 2.)),
+                                size(x2 - x1, px(height)),
+                            );
+                            window.paint_quad(fill(bounds, p.hover()).corner_radii(px(4.)));
+                        }
+                        top += px(r.lh);
+                    }
+                }
                 for (range, marked) in [(Some(&selection), false), (doc.marked.as_ref(), true)] {
                     if let Some(s) = range
                         && s.end > base + g.cell.range.start

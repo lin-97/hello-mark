@@ -15,6 +15,8 @@ pub struct Face {
 #[derive(Debug)]
 pub struct Span {
     pub source: Range<usize>,
+    /// Insertion point after any closing delimiters at this visible edge.
+    pub after: usize,
     pub visible: Range<usize>,
     pub face: Face,
 }
@@ -37,6 +39,7 @@ impl Cell {
         let start = self.text.len();
         self.text.push_str(&line[source.clone()]);
         self.spans.push(Span {
+            after: source.end,
             source,
             visible: start..self.text.len(),
             face,
@@ -84,6 +87,11 @@ impl Cell {
                 Event::End(
                     TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link,
                 ) => {
+                    if let Some(last) = cell.spans.last_mut()
+                        && last.source.start >= start
+                    {
+                        last.after = end;
+                    }
                     face = parents.pop().unwrap();
                 }
                 Event::Code(_) => {
@@ -93,6 +101,9 @@ impl Cell {
                         start + ticks..end - ticks,
                         Face { code: true, ..face },
                     );
+                    if let Some(last) = cell.spans.last_mut() {
+                        last.after = end;
+                    }
                 }
                 Event::InlineHtml(t)
                     if t.as_ref() == "<u>" && line[end..range.end].contains("</u>") =>
@@ -100,6 +111,11 @@ impl Cell {
                     face.underline = true;
                 }
                 Event::InlineHtml(t) if t.as_ref() == "</u>" && face.underline => {
+                    if let Some(last) = cell.spans.last_mut()
+                        && last.after == start
+                    {
+                        last.after = end;
+                    }
                     face.underline = false;
                 }
                 Event::Text(_) | Event::InlineHtml(_) => cell.push(line, start..end, face),
@@ -287,13 +303,13 @@ impl Kind {
         }
     }
 
-    pub fn estimate(&self) -> f32 {
+    pub fn estimate(&self, code_line: f32) -> f32 {
         match self {
             Self::Heading(1) => 62.,
             Self::Heading(_) => 48.,
             Self::Table { .. } => 40.,
             Self::Code { first, last, .. } => {
-                23. + if *first { 12. } else { 0. } + if *last { 12. } else { 0. }
+                code_line + if *first { 12. } else { 0. } + if *last { 12. } else { 0. }
             }
             Self::Hidden => 0.,
             _ => 30.,

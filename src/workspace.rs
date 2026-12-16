@@ -12,19 +12,56 @@ use std::{
     time::Duration,
 };
 
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum BodyFont {
+    #[default]
+    System,
+    Serif,
+    Mono,
+}
+
+impl BodyFont {
+    pub fn family(self) -> &'static str {
+        match self {
+            Self::System => ".SystemUIFont",
+            Self::Serif if cfg!(target_os = "macos") => "Songti SC",
+            Self::Serif if cfg!(windows) => "SimSun",
+            Self::Serif => "Noto Serif CJK SC",
+            Self::Mono if cfg!(target_os = "macos") => "Menlo",
+            Self::Mono if cfg!(windows) => "Consolas",
+            Self::Mono => "monospace",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Typography {
+    pub body_font: BodyFont,
     pub size: f32,
     pub leading: f32,
+    pub paragraph_gap: f32,
     pub width: f32,
+    pub code_size: f32,
+    pub line_numbers: bool,
+}
+
+impl Typography {
+    pub fn code_line(self) -> f32 {
+        (self.code_size * 1.6).ceil()
+    }
 }
 
 impl Default for Typography {
     fn default() -> Self {
         Self {
-            size: 17.,
-            leading: 29. / 17.,
+            body_font: BodyFont::System,
+            size: 15.,
+            leading: 1.6,
+            paragraph_gap: 18.,
             width: 760.,
+            code_size: 14.,
+            line_numbers: true,
         }
     }
 }
@@ -36,6 +73,7 @@ pub struct Preferences {
     pub sidebar_width: f32,
     pub show_outline: bool,
     pub typography: Typography,
+    pub selection_toolbar: bool,
     pub save_images: bool,
     pub network_images: bool,
     pub automatic: bool,
@@ -52,6 +90,7 @@ impl Default for Preferences {
             sidebar_width: 234.,
             show_outline: true,
             typography: Typography::default(),
+            selection_toolbar: true,
             save_images: true,
             network_images: true,
             automatic: false,
@@ -659,6 +698,25 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::Workspace;
+
+    #[test]
+    fn typography_keeps_existing_preferences_and_defaults_new_fields() {
+        let old = r#"{"typography":{"size":17,"leading":1.8,"width":720},"sidebar":false}"#;
+        let mut prefs: super::Preferences = serde_json::from_str(old).unwrap();
+        let style = prefs.typography;
+        assert!(!prefs.sidebar && prefs.selection_toolbar && style.line_numbers);
+        assert_eq!((style.size, style.leading, style.width), (17., 1.8, 720.));
+        assert_eq!((style.code_size, style.paragraph_gap), (14., 18.));
+        prefs.typography.body_font = super::BodyFont::Serif;
+        prefs.typography.code_size = 16.;
+        prefs.typography.paragraph_gap = 12.;
+        prefs.typography.line_numbers = false;
+        prefs.selection_toolbar = false;
+        let saved = serde_json::to_vec(&prefs).unwrap();
+        let restored: super::Preferences = serde_json::from_slice(&saved).unwrap();
+        assert!(restored.typography == prefs.typography && !restored.selection_toolbar);
+    }
+
     #[test]
     fn tree_respects_expansion() {
         let mut ws = Workspace::default();

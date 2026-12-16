@@ -150,6 +150,7 @@ impl Imported {
                 size: self.prefs.size,
                 width: self.prefs.width,
                 leading: self.prefs.leading,
+                ..prefs.typography
             };
             prefs.save_images = self.prefs.save_images;
             prefs.automatic = self.automatic;

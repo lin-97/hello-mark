@@ -278,16 +278,16 @@ impl Editor {
                 } else {
                     bounds.top() - height
                 };
-                let current = self.doc().language(fence);
+                let current = crate::highlight::language_info(&self.doc().language(fence));
                 menu.left(bounds.right() - px(162.)).top(y).children(
                     LANGUAGES.iter().enumerate().map(|(i, &(lang, label))| {
-                        entry(i, label, lang == crate::highlight::canonical(&current), p).on_click(
-                            cx.listener(move |this, _, w, cx| {
+                        entry(i, label, current == Some((lang, label)), p).on_click(cx.listener(
+                            move |this, _, w, cx| {
                                 this.docs[this.active].change_language(fence, lang);
                                 this.page.invalidate(None);
                                 this.changed(w, cx);
-                            }),
-                        )
+                            },
+                        ))
                     }),
                 )
             }
@@ -437,12 +437,12 @@ impl Render for Editor {
                     }
                 });
                 let release = paint.clone();
-                w.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                w.on_mouse_event(move |event: &MouseUpEvent, phase, w, cx| {
                     if phase == DispatchPhase::Capture
                         && event.button == MouseButton::Left
                         && release.read(cx).drag.is_some()
                     {
-                        release.update(cx, |editor, cx| editor.mouse_up(cx));
+                        release.update(cx, |editor, cx| editor.mouse_up(w, cx));
                     }
                 });
                 let focus = paint.read(cx).focus.clone();
