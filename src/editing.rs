@@ -292,7 +292,7 @@ impl Document {
 
     // A selection across paragraphs is a single undo step. Keep block
     // prefixes, blank lines, trailing spaces and every original line ending.
-    fn inline_rows(&mut self, mark: &str) -> Option<usize> {
+    fn inline_rows(&mut self, mark: &str, close: &str) -> Option<usize> {
         let selected = self.selection.range();
         let mut edits = Vec::new();
         for row in self.selected_rows() {
@@ -320,20 +320,20 @@ impl Document {
             } else {
                 a
             };
-            let right = if raw[b..].starts_with(mark) {
-                b + mark.len()
+            let right = if raw[b..].starts_with(close) {
+                b + close.len()
             } else {
                 b
             };
             let span = &raw[left..right];
             let styled = left >= body
-                && span.len() > mark.len() * 2
+                && span.len() > mark.len() + close.len()
                 && span.starts_with(mark)
-                && span.ends_with(mark)
+                && span.ends_with(close)
                 && !(mark == "*" && span.starts_with("**") && !span.starts_with("***"));
             if styled {
                 a = left + mark.len();
-                b = right - mark.len();
+                b = right - close.len();
             }
             edits.push((base + a..base + b, styled));
         }
@@ -352,15 +352,15 @@ impl Document {
             }
             text.extend(self.text.byte_slice(range.clone()).chunks());
             if !remove {
-                text.push_str(mark);
+                text.push_str(close);
             }
-            offset = range.end + n;
+            offset = range.end + if styled { close.len() } else { 0 };
         }
         let reverse = self.selection.anchor > self.selection.head;
         let pad = if remove { 0 } else { mark.len() };
         let local = self.replace(start..offset, &text);
         let a = start + pad;
-        let b = start + text.len() - pad;
+        let b = start + text.len() - if remove { 0 } else { close.len() };
         self.selection = if reverse {
             Selection { anchor: b, head: a }
         } else {
@@ -370,10 +370,11 @@ impl Document {
     }
 
     pub fn inline(&mut self, mark: &str) -> Option<usize> {
+        let close = if mark == "<u>" { "</u>" } else { mark };
         let r = self.selection.range();
         let row = self.row();
         if self.text.byte_to_line(r.start) != self.text.byte_to_line(r.end) {
-            return self.inline_rows(mark);
+            return self.inline_rows(mark, close);
         }
         if matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden) {
             return Some(row);
@@ -391,19 +392,19 @@ impl Document {
         let before = &raw[..a];
         let after = &raw[b..];
         let enclosed = before.ends_with(mark)
-            && after.starts_with(mark)
+            && after.starts_with(close)
             && !(mark == "*" && before.ends_with("**") && !before.ends_with("***"));
         let backwards = self.selection.anchor > self.selection.head;
         let (range, value, offset) = if enclosed {
             (
-                r.start - mark.len()..r.end + mark.len(),
+                r.start - mark.len()..r.end + close.len(),
                 raw[a..b].to_owned(),
                 r.start - mark.len(),
             )
         } else {
             (
                 r.clone(),
-                format!("{mark}{}{mark}", &raw[a..b]),
+                format!("{mark}{}{close}", &raw[a..b]),
                 r.start + mark.len(),
             )
         };
@@ -423,6 +424,166 @@ impl Document {
         local
     }
 
+    pub fn can_link(&self) -> bool {
+        let selection = self.selection.range();
+        let row = self.row();
+        if self.text.byte_to_line(selection.start) != self.text.byte_to_line(selection.end)
+            || matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden)
+        {
+            return false;
+        }
+        if self.kind(row).table() {
+            let cells = self.cells(row);
+            return Self::cell_at(&cells, selection.start - self.base(row))
+                == Self::cell_at(&cells, selection.end - self.base(row));
+        }
+        true
+    }
+
+    pub fn link_range(&self) -> Option<Range<usize>> {
+        use pulldown_cmark::{Event, LinkType, Parser, Tag};
+        let row = self.row();
+        let base = self.base(row);
+        let range = self.selection.range();
+        let a = range.start.checked_sub(base)?;
+        let b = range.end - base;
+        let line = self.raw(row);
+        if b > line.len() || !line.contains("](") {
+            return None;
+        }
+        for (event, span) in Parser::new(&line).into_offset_iter() {
+            if let Event::Start(Tag::Link {
+                link_type: LinkType::Inline,
+                ..
+            }) = event
+                && let Some(index) = line[span.clone()].rfind("](")
+                && span.start < a
+                && b <= span.start + index
+            {
+                let start = span.start + index + 2;
+                let target = &line[start..span.end - 1];
+                let url = target.trim_start();
+                let at = base + start + target.len() - url.len();
+                return Some(if let Some(inner) = url.strip_prefix('<') {
+                    at + 1..at + 1 + inner.find('>').unwrap_or(inner.len())
+                } else {
+                    at..at + url.find(char::is_whitespace).unwrap_or(url.len())
+                });
+            }
+        }
+        None
+    }
+
+    pub fn set_link(&mut self, url: &str) -> Option<usize> {
+        if let Some(dest) = self.link_range() {
+            let selection = self.selection;
+            let local = self.replace(dest, url);
+            self.selection = selection;
+            return local;
+        }
+        let range = self.selection.range();
+        let label = self.text.byte_slice(range.clone());
+        let value = if range.is_empty() {
+            format!("[{url}]({url})")
+        } else {
+            format!("[{label}]({url})")
+        };
+        self.replace(range, &value)
+    }
+
+    // Visible selections start inside formatting delimiters. Remove complete
+    // runs in one undo step, keeping block prefixes, table pipes and images.
+    pub fn clear_formatting(&mut self) -> Option<usize> {
+        use pulldown_cmark::{Event, Options, Parser, Tag};
+        let selection = self.selection.range();
+        let mut edits = vec![];
+        for row in self.selected_rows() {
+            let kind = &self.index.rows[row];
+            if matches!(kind, Kind::Code { .. } | Kind::Hidden) {
+                continue;
+            }
+            let raw = self.raw(row);
+            let base = self.base(row);
+            for cell in kind.cells(&raw) {
+                let start = cell.visible(selection.start.saturating_sub(base));
+                let end = cell.visible(selection.end.saturating_sub(base));
+                if start >= end {
+                    continue;
+                }
+                let input = format!("x {} x", &raw[cell.range.clone()]);
+                let mut underline = None;
+                let mut spans = Vec::new();
+                for (event, bytes) in
+                    Parser::new_ext(&input, Options::ENABLE_STRIKETHROUGH).into_offset_iter()
+                {
+                    let span = match event {
+                        Event::Start(
+                            Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. },
+                        )
+                        | Event::Code(_) => bytes,
+                        Event::InlineHtml(t) if t.as_ref() == "<u>" => {
+                            underline = Some(bytes.start);
+                            continue;
+                        }
+                        Event::InlineHtml(t) if t.as_ref() == "</u>" => {
+                            let Some(a) = underline.take() else { continue };
+                            a..bytes.end
+                        }
+                        _ => continue,
+                    };
+                    let a = cell.range.start + span.start - 2;
+                    let b = cell.range.start + span.end - 2;
+                    let visible = cell.visible(a)..cell.visible(b);
+                    if start <= visible.start
+                        && visible.end <= end
+                        && !cell
+                            .images
+                            .iter()
+                            .any(|(img, _)| img.start < b && img.end > a)
+                    {
+                        spans.push((base + a..base + b, visible));
+                    }
+                }
+                spans.sort_by_key(|(span, _)| span.start);
+                let mut until = base;
+                for (span, visible) in spans {
+                    if span.start >= until {
+                        until = span.end;
+                        edits.push((span, cell.text[visible].to_string()));
+                    }
+                }
+            }
+        }
+        let Some((first, _)) = edits.first() else {
+            return Some(self.row());
+        };
+        let start = selection.start.min(first.start);
+        let mut at = start;
+        let mut value = String::new();
+        for (span, text) in edits {
+            value.extend(self.text.byte_slice(at..span.start).chunks());
+            value.push_str(&text);
+            at = span.end;
+        }
+        let end = at.max(selection.end);
+        value.extend(self.text.byte_slice(at..end).chunks());
+        let reverse = self.selection.head < self.selection.anchor;
+        let edit = self.replace(start..end, &value);
+        let end = start + value.len();
+        self.selection = if reverse {
+            Selection {
+                anchor: end,
+                head: start,
+            }
+        } else {
+            Selection {
+                anchor: start,
+                head: end,
+            }
+        };
+        edit
+    }
+
     pub fn paste_text(&mut self, text: &str, plain: bool) -> Option<usize> {
         let row = self.row();
         let range = self.selection.range();
@@ -438,41 +599,7 @@ impl Document {
             && (text.starts_with("https://") || text.starts_with("http://"))
             && !text.contains(char::is_whitespace)
         {
-            let line = self.raw(row);
-            let base = self.base(row);
-            let a = range.start - base;
-            let b = range.end - base;
-            // Pasting onto the complete label of an inline link changes its
-            // destination without nesting another link or removing its title.
-            if line[..a].ends_with('[') && !line[..a].ends_with("![") && line[b..].starts_with("](")
-            {
-                use pulldown_cmark::{Event, LinkType, Parser, Tag};
-                for (event, span) in Parser::new(&line).into_offset_iter() {
-                    if let Event::Start(Tag::Link {
-                        link_type: LinkType::Inline,
-                        ..
-                    }) = event
-                        && span.start + 1 == a
-                        && span.end > b + 2
-                    {
-                        let target = &line[b + 2..span.end - 1];
-                        let url = target.trim_start();
-                        let at = base + b + 2 + target.len() - url.len();
-                        let dest = if let Some(inner) = url.strip_prefix('<') {
-                            at + 1..at + 1 + inner.find('>').unwrap_or(inner.len())
-                        } else {
-                            at..at + url.find(char::is_whitespace).unwrap_or(url.len())
-                        };
-                        let selection = self.selection;
-                        let local = self.replace(dest, text);
-                        self.selection = selection;
-                        return local;
-                    }
-                }
-            }
-            let label = self.text.byte_slice(range.clone());
-            let value = format!("[{label}]({text})");
-            return self.replace(range, &value);
+            return self.set_link(text);
         }
         if !self.source_mode && text.contains(['\r', '\n']) {
             let normalized = text

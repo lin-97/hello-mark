@@ -102,7 +102,7 @@ fn run(len: usize, face: Face, kind: &Kind, p: Palette) -> TextRun {
             p.ink()
         },
         background_color: face.code.then(|| p.hover()),
-        underline: face.link.then(|| UnderlineStyle {
+        underline: (face.link || face.underline).then(|| UnderlineStyle {
             thickness: px(1.),
             color: None,
             wavy: false,
@@ -210,12 +210,13 @@ impl Row {
         doc: &Document,
         i: usize,
         width: f32,
-        style: Typography,
-        p: Palette,
+        page: &Page,
         syntax: &mut Syntax,
         window: &Window,
     ) -> Self {
         let kind = doc.kind(i);
+        let style = page.style;
+        let p = page.palette;
         let size = style.size;
         let line = (style.size * style.leading).round();
         let (font_size, lh, top, bottom, pad) = match kind {
@@ -230,7 +231,7 @@ impl Row {
             Kind::Code { first, last, .. } => (
                 14.,
                 23.,
-                if *first { 30. } else { 0. },
+                if *first { 12. } else { 0. },
                 if *last { 12. } else { 0. },
                 41.,
             ),
@@ -330,7 +331,7 @@ impl Row {
                 };
             }
             for (range, url) in &cell.images {
-                if let Some(source) = crate::pictures::resolve(doc, url) {
+                if let Some(source) = crate::pictures::resolve(doc, url, page.network_images) {
                     pictures.push(Picture {
                         source,
                         offset: range.end,
@@ -352,6 +353,13 @@ impl Row {
             });
             x += w;
         }
+        // Keep the final line clear of the controls, with identical geometry on blur.
+        if matches!(kind, Kind::Code { last: true, .. }) {
+            let last = &glyphs[0];
+            if last.inset + f32::from(last.position(last.cell.text.len(), lh).x) > width - 173. {
+                height += 24.;
+            }
+        }
         Self {
             pictures,
             glyphs,
@@ -367,6 +375,7 @@ impl Row {
 pub struct Page {
     heights: Heights,
     pub style: Typography,
+    pub network_images: bool,
     rows: HashMap<usize, Row>,
     pub bounds: Bounds<Pixels>,
     pub left: f32,
@@ -374,6 +383,7 @@ pub struct Page {
     palette: Palette,
     visible: Range<usize>,
     pub label: Option<(Bounds<Pixels>, usize)>,
+    pub copy_code: Option<(Bounds<Pixels>, Range<usize>)>,
     pub jump: Option<usize>,
     reset_heights: bool,
     pub recolor_code: bool,
@@ -406,7 +416,7 @@ impl Page {
     }
     fn measure(&mut self, doc: &Document, i: usize, syntax: &mut Syntax, window: &Window) {
         if !self.rows.contains_key(&i) {
-            let row = Row::shape(doc, i, self.width, self.style, self.palette, syntax, window);
+            let row = Row::shape(doc, i, self.width, self, syntax, window);
             self.heights.set(i, row.height);
             self.rows.insert(i, row);
         }
@@ -435,14 +445,46 @@ impl Page {
         self.jump
             .unwrap_or_else(|| self.heights.at(doc.scroll + 4.))
     }
+    fn max_scroll(&self, doc: &Document) -> f32 {
+        let content = self.heights.top(doc.index.rows.len());
+        let viewport = f32::from(self.bounds.size.height);
+        if content + 2. * MARGIN <= viewport {
+            return 0.;
+        }
+        // Preserve the existing writing space below the last line.
+        (content - viewport * 0.45).max(0.)
+    }
+
+    pub fn scrollbar(&self, doc: &Document) -> Option<Bounds<Pixels>> {
+        let max = self.max_scroll(doc);
+        let h = f32::from(self.bounds.size.height);
+        if max == 0. || h <= 32. {
+            return None;
+        }
+        let height = (h * h / (h + max)).max(32.);
+        let y = (h - height) * (doc.scroll / max).clamp(0., 1.);
+        Some(rect(
+            f32::from(self.bounds.right()) - 9.,
+            f32::from(self.bounds.top()) + y,
+            5.,
+            height,
+        ))
+    }
+
+    pub fn drag_scroll(&mut self, doc: &mut Document, top: Pixels) {
+        if let Some(thumb) = self.scrollbar(doc) {
+            let ratio = f32::from(top - self.bounds.top())
+                / f32::from(self.bounds.size.height - thumb.size.height);
+            self.scroll(doc, ratio * self.max_scroll(doc) - doc.scroll);
+        }
+    }
+
     pub fn scroll(&mut self, doc: &mut Document, delta: f32) {
         #[cfg(feature = "verify")]
         {
             self.scroll_events += 1;
         }
-        let max = (self.heights.top(doc.index.rows.len())
-            - f32::from(self.bounds.size.height) * 0.45)
-            .max(0.);
+        let max = self.max_scroll(doc);
         doc.scroll = (doc.scroll + delta).clamp(0., max);
         self.jump = None;
         self.reveal = false;
@@ -517,6 +559,9 @@ impl Page {
                 }
             }
         }
+        if doc.scroll > 0. && self.max_scroll(doc) == 0. {
+            doc.scroll = 0.;
+        }
         let first = self.heights.at(doc.scroll - MARGIN);
         let anchor = self.heights.at(doc.scroll);
         let screen_offset = self.heights.top(anchor) - doc.scroll;
@@ -540,6 +585,14 @@ impl Page {
         if self.rows.len() > 256 {
             self.rows.retain(|i, _| self.visible.contains(i));
         }
+    }
+
+    pub fn code_control_at(&self, at: Point<Pixels>) -> Option<Bounds<Pixels>> {
+        let label = self.label?.0;
+        let copy = self.copy_code.as_ref()?.0;
+        [label, copy]
+            .into_iter()
+            .find(|bounds| bounds.contains(&at))
     }
 
     pub fn hit(&self, doc: &Document, pt: Point<Pixels>) -> Option<usize> {
@@ -657,6 +710,7 @@ impl Page {
         let x = self.left;
         let w = self.width;
         self.label = None;
+        self.copy_code = None;
         let selection = doc.selection.range();
         for i in self.visible.clone() {
             let r = &self.rows[&i];
@@ -714,7 +768,7 @@ impl Page {
                         window,
                         cx,
                     );
-                    if *first
+                    if *last
                         && focused
                         && matches!(doc.kind(doc.row()),Kind::Code{fence:f,..} if f==fence)
                     {
@@ -723,24 +777,37 @@ impl Page {
                             .iter()
                             .find(|l| l.0 == canonical(&lang))
                             .map_or(lang.as_str(), |l| l.1);
-                        let text = format!("{label}  ﹀");
-                        let mut t = run(text.len(), Face::default(), &Kind::Text, p);
-                        t.color = p.muted();
-                        let line =
-                            window
-                                .text_system()
-                                .shape_line(text.into(), px(12.), &[t], None);
-                        let left = x + w - 14. - f32::from(line.width);
-                        let _ = line.paint(
-                            point(px(left), px(y + 5.)),
-                            px(20.),
-                            TextAlign::Left,
-                            None,
-                            window,
-                            cx,
-                        );
-                        self.label =
-                            Some((rect(left - 8., y + 1., x + w - left + 8., 28.), *fence));
+                        let mut right = x + w - 7.;
+                        let top = y + r.height - 29.;
+                        let mut control = |text: String| {
+                            let mut t = run(text.len(), Face::default(), &Kind::Text, p);
+                            t.color = p.muted();
+                            let line =
+                                window
+                                    .text_system()
+                                    .shape_line(text.into(), px(12.), &[t], None);
+                            let width = f32::from(line.width) + 14.;
+                            right -= width;
+                            let bounds = rect(right, top, width, 24.);
+                            if bounds.contains(&window.mouse_position()) {
+                                window.paint_quad(fill(bounds, p.active()).corner_radii(px(5.)));
+                            }
+                            let _ = line.paint(
+                                point(px(right + 7.), px(top + 2.)),
+                                px(20.),
+                                TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            );
+                            right -= 4.;
+                            bounds
+                        };
+                        let label: String = label.chars().take(12).collect();
+                        self.label = Some((control(format!("{label}  ﹀")), *fence));
+                        let start = doc.base(fence + 1);
+                        let end = base + r.glyphs[0].cell.range.end;
+                        self.copy_code = Some((control("复制".into()), start..end));
                     }
                 }
                 Kind::Quote(_) => {}

@@ -94,10 +94,11 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
     let at = caret(view, cx, 8);
     mouse(w, cx, caret(view, cx, 6), caret(view, cx, 11));
     draw(w, cx);
+    assert!(matches!(view.read(cx).popup, Some(Popup::Selection(_))));
     right_click(w, cx, at);
     draw(w, cx);
     assert_eq!(view.read(cx).doc().copy(), "world");
-    let bold = at + point(px(35.), px(60.));
+    let bold = at + point(px(22.), px(21.));
     mouse(w, cx, bold, bold);
     draw(w, cx);
     assert_eq!(view.read(cx).doc().raw(0), "Hello **world**");
@@ -136,6 +137,52 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
         e.command(Command::ToggleSidebar, w, cx);
     });
     draw(w, cx);
+    let divider = point(px(234.), px(350.));
+    let wider = divider + point(px(90.), px(0.));
+    mouse(w, cx, divider, wider);
+    draw(w, cx);
+    assert_eq!(view.read(cx).page.bounds.left(), px(325.));
+    mouse(w, cx, wider, divider);
+    draw(w, cx);
+    assert_eq!(view.read(cx).page.bounds.left(), px(235.));
+    let long = "普通文本\n".repeat(200);
+    load(view, w, cx, &long);
+    let e = view.read(cx);
+    assert!(!e.outline_visible());
+    let thumb = e.page.scrollbar(e.doc()).unwrap();
+    mouse(
+        w,
+        cx,
+        thumb.center(),
+        thumb.center() + point(px(0.), px(120.)),
+    );
+    draw(w, cx);
+    assert!(view.read(cx).doc().scroll > 100.);
+    load(view, w, cx, &format!("# 大纲\n{long}"));
+    assert!(view.read(cx).outline_visible());
+    view.update(cx, |e, cx| e.command(Command::ToggleOutline, w, cx));
+    draw(w, cx);
+    assert!(!view.read(cx).outline_visible());
+    view.update(cx, |e, cx| e.command(Command::ToggleOutline, w, cx));
+    load(view, w, cx, "Hello world");
+    mouse(w, cx, caret(view, cx, 6), caret(view, cx, 11));
+    draw(w, cx);
+    let Some(Popup::Selection(pos)) = view.read(cx).popup else {
+        panic!("selection toolbar")
+    };
+    assert!(pos.x - px(189.) >= view.read(cx).page.bounds.left());
+    let italic = pos + point(px(3.), px(21.));
+    mouse(w, cx, italic, italic);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(0), "Hello *world*");
+    view.update(cx, |e, cx| {
+        e.command(Command::UndoEdit, w, cx);
+        e.command(Command::EditLink, w, cx);
+        e.replace_text_in_range(None, "https://example.org", w, cx);
+        e.command(Command::Newline, w, cx);
+        assert_eq!(e.doc().raw(0), "Hello [world](https://example.org)");
+    });
+    println!("PASS selection toolbar, link input, sidebar resizing and conditional scrollbar");
     println!(
         "PASS full-width quick open, text context formatting, sidebar inset and settings dialog"
     );
@@ -372,6 +419,18 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     mouse(w, cx, at, at);
     draw(w, cx);
     let (b, fence) = view.read(cx).page.label.unwrap();
+    let (copy, range) = view.read(cx).page.copy_code.clone().unwrap();
+    assert!(copy.right() < b.left());
+    assert_eq!(
+        raw[range],
+        *raw.split_once("```ts\n")
+            .unwrap()
+            .1
+            .split_once("\n```")
+            .unwrap()
+            .0
+    );
+    assert!(b.center().y >= caret(&view, cx, raw.find("const next").unwrap()).y);
     assert_eq!(view.read(cx).doc().selection.head, pos);
     assert_eq!(before, caret(&view, cx, raw.find("后文").unwrap()));
     mouse(w, cx, b.center(), b.center());
@@ -538,8 +597,33 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
             );
         }
     }
-    println!("PASS");
-    cx.quit();
+    if let Ok(url) = std::env::var("HELLOMARK_VERIFY_IMAGE") {
+        let raw = format!("![图片]({url})");
+        load(&view, w, cx, &raw);
+        w.spawn(cx, async move |cx| {
+            cx.background_executor()
+                .timer(Duration::from_secs(13))
+                .await;
+            cx.update(|w, cx| {
+                draw(w, cx);
+                assert!(
+                    view.read(cx).page.has_picture(),
+                    "network image was not decoded"
+                );
+                view.update(cx, |e, _| e.prefs.network_images = false);
+                draw(w, cx);
+                assert!(!view.read(cx).page.has_picture());
+                assert_eq!(view.read(cx).doc().raw(0), raw);
+                println!("PASS network image loading and opt-out, unchanged Markdown");
+                cx.quit();
+            })
+            .unwrap();
+        })
+        .detach();
+    } else {
+        println!("PASS");
+        cx.quit();
+    }
 }
 
 fn scroll(w: &mut Window, cx: &mut App, dy: f32) {
@@ -1040,7 +1124,7 @@ pub fn tree(view: Entity<Editor>, w: &mut Window, cx: &mut App) {
                     .iter()
                     .position(|row| &row.0 == path)
                     .unwrap();
-                let position = point(px(216.), px(299. + n as f32 * 31.));
+                let position = point(px(216.), px(261. + navigation::BRAND_TOP + n as f32 * 31.));
                 w.dispatch_event(
                     PlatformInput::MouseDown(MouseDownEvent {
                         position,

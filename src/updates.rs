@@ -11,7 +11,6 @@ use std::{
     fs,
     io::{self, Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -108,19 +107,6 @@ fn latest(releases: Vec<Release>, os: &str, arch: &str, ext: &str) -> Option<Ver
         .max()
 }
 
-fn agent(seconds: u64) -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::NativeTls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(Duration::from_secs(seconds)))
-        .user_agent(concat!("HelloMark/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .new_agent()
-}
-
 // Construct every URL from the repository, parsed tag and local platform.
 fn asset(version: &Version, name: &str) -> String {
     format!("{PAGE}/download/v{version}/{name}")
@@ -153,7 +139,7 @@ fn signed_package(
 }
 
 fn check() -> gpui::Result<Option<Update>> {
-    let client = agent(12);
+    let client = crate::http_agent(12);
     let mut response = client
         .get(RELEASES)
         .header("Accept", "application/vnd.github+json")
@@ -192,7 +178,9 @@ impl Update {
     fn download(&self) -> gpui::Result<PathBuf> {
         let dir = dirs::download_dir().ok_or_else(|| io::Error::other("No downloads directory"))?;
         fs::create_dir_all(&dir)?;
-        let mut response = agent(300).get(asset(&self.version, &self.name)).call()?;
+        let mut response = crate::http_agent(300)
+            .get(asset(&self.version, &self.name))
+            .call()?;
         Ok(self.save(&dir, response.body_mut().as_reader())?)
     }
 

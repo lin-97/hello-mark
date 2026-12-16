@@ -193,6 +193,7 @@ pub fn render(title: &str, raw: &str, root: Option<&Path>) -> io::Result<String>
                 let mark = if *done { "☑" } else { "☐" };
                 event = Event::Html(format!("<span class=\"task\">{mark}</span> ").into());
             }
+            Event::InlineHtml(t) if matches!(t.as_ref(), "<u>" | "</u>") => {}
             Event::Html(t) | Event::InlineHtml(t) => event = Event::Text(t.clone()),
             _ => {}
         }

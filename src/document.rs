@@ -305,14 +305,20 @@ impl Document {
         if self.source_mode {
             return self.text.byte_slice(r).to_string();
         }
+        self.copy_plain()
+    }
+
+    pub fn copy_plain(&self) -> String {
+        let r = self.selection.range();
         let mut lines = vec![];
         for row in self.text.byte_to_line(r.start)..=self.text.byte_to_line(r.end) {
-            if self.kind(row) == &Kind::Hidden {
+            let kind = &self.index.rows[row];
+            if kind == &Kind::Hidden {
                 continue;
             }
             let base = self.base(row);
             let mut parts = vec![];
-            for c in self.cells(row) {
+            for c in kind.cells(&self.raw(row)) {
                 if r.start > base + c.range.end || r.end < base + c.range.start {
                     continue;
                 }

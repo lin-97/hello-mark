@@ -33,9 +33,11 @@ impl Default for Typography {
 #[serde(default)]
 pub struct Preferences {
     pub sidebar: bool,
+    pub sidebar_width: f32,
     pub show_outline: bool,
     pub typography: Typography,
     pub save_images: bool,
+    pub network_images: bool,
     pub automatic: bool,
     pub imported_draft: Option<String>,
     pub theme: Theme,
@@ -47,9 +49,11 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             sidebar: true,
+            sidebar_width: 234.,
             show_outline: true,
             typography: Typography::default(),
             save_images: true,
+            network_images: true,
             automatic: false,
             imported_draft: None,
             theme: Theme::System,
@@ -272,6 +276,7 @@ pub struct Finder {
 impl Finder {
     pub fn title(&self) -> &'static str {
         match self.mode {
+            Command::EditLink => "输入链接地址",
             Command::Find => "在当前文档中查找",
             Command::SearchFolder => "在文件夹中搜索",
             Command::Headings => "定位标题",
@@ -438,6 +443,16 @@ impl Editor {
     pub fn show_finder(&mut self, mode: Command, w: &Window, cx: &mut Context<Self>) {
         let mut query = Document::new(String::new(), None, "");
         query.source_mode = true;
+        if mode == Command::EditLink
+            && let Some(range) = self.doc().link_range()
+        {
+            let url = self.doc().text.byte_slice(range).to_string();
+            query.replace(0..0, &url);
+            query.selection = Selection {
+                anchor: 0,
+                head: url.len(),
+            };
+        }
         self.finder = Some(Finder {
             mode,
             query,
@@ -452,6 +467,9 @@ impl Editor {
     }
     pub fn refresh_hits(&mut self, w: &Window, cx: &mut Context<Self>) {
         let Some(f) = &mut self.finder else { return };
+        if f.mode == Command::EditLink {
+            return;
+        }
         let q = f.query.text.to_string();
         let lower = q.to_lowercase();
         f.selected = 0;
@@ -602,6 +620,14 @@ impl Editor {
                 f.selected = next.min(f.hits.len().saturating_sub(1));
                 f.scroll.scroll_to_item(f.selected, ScrollStrategy::Center);
             }
+            Newline if f.mode == EditLink => {
+                let text = input.text.to_string();
+                let url = text.trim();
+                if !url.is_empty() && !url.contains(char::is_whitespace) {
+                    self.finder = None;
+                    self.page.invalidate(self.docs[self.active].set_link(url));
+                }
+            }
             Newline if f.pending.is_some() => f.accept_first = true,
             Newline => {
                 let i = f.selected;
@@ -618,7 +644,7 @@ impl Editor {
                 input.erase(action == EraseRight);
                 self.refresh_hits(w, cx)
             }
-            PasteText => {
+            PasteText | PastePlain => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
                     input.replace(input.selection.range(), text.lines().next().unwrap_or(""));
                     self.refresh_hits(w, cx)

@@ -284,6 +284,15 @@ impl Editor {
                         ),
                     )
                     .child(
+                        toggle("加载网络图片", self.prefs.network_images, p).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                this.prefs.network_images = !this.prefs.network_images;
+                                this.prefs.save();
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
                         row("迁移旧版草稿与偏好").child(
                             action("导入 1.x 数据", p)
                                 .bg(p.rail())
