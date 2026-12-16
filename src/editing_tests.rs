@@ -487,3 +487,88 @@ fn backspace_respects_cluster_and_cell_boundaries() {
     d.erase(true);
     assert_eq!(d.raw(2), "|一|**甲乙**|");
 }
+
+#[test]
+fn toolbar_formats_preserve_selection_and_block_structure() {
+    let mut d = doc("前 世界 后");
+    d.selection = Selection {
+        anchor: 10,
+        head: 4,
+    };
+    d.inline("<u>");
+    assert_eq!(d.raw(0), "前 <u>世界</u> 后");
+    assert_eq!(d.copy(), "世界");
+    assert!(d.cells(0)[0].spans.iter().any(|s| s.face.underline));
+    d.inline("<u>");
+    assert_eq!(d.raw(0), "前 世界 后");
+    assert!(d.selection.anchor > d.selection.head);
+    let mut d = doc("# **Hello**\r\n- <u>世界</u> 和 [链接](https://example.org)\r\n");
+    let original = d.text.clone();
+    d.selection = Selection {
+        anchor: 4,
+        head: d.base(2),
+    };
+    d.clear_formatting();
+    assert_eq!(d.text.to_string(), "# Hello\r\n- 世界 和 链接\r\n");
+    consistent(&d);
+    d.history(false);
+    assert_eq!(d.text, original);
+    let mut d = doc("第一行\n第二行");
+    d.selection = Selection {
+        anchor: 0,
+        head: d.text.len_bytes(),
+    };
+    d.inline("<u>");
+    assert_eq!(d.text.to_string(), "<u>第一行</u>\n<u>第二行</u>");
+    d.inline("<u>");
+    assert_eq!(d.text.to_string(), "第一行\n第二行");
+}
+
+#[test]
+fn link_dialog_preserves_titles_and_plain_copy_strips_markup_in_source() {
+    let mut d = doc("**Hello** [world](https://old.test \"title\")");
+    d.selection = Selection {
+        anchor: 11,
+        head: 16,
+    };
+    d.set_link("https://new.test/a");
+    assert_eq!(d.raw(0), "**Hello** [world](https://new.test/a \"title\")");
+    assert_eq!(d.copy(), "world");
+    d.source_mode = true;
+    d.selection = Selection {
+        anchor: 0,
+        head: d.text.len_bytes(),
+    };
+    assert_eq!(d.copy_plain(), "Hello world");
+    assert_eq!(d.copy(), d.raw(0));
+}
+
+#[test]
+fn caret_leaves_closed_marks_without_changing_selections_or_source() {
+    for (prefix, suffix) in [
+        ("`", "`"),
+        ("``", "``"),
+        ("**", "**"),
+        ("_", "_"),
+        ("~~", "~~"),
+        ("<u>", "</u>"),
+        ("**`", "`**"),
+        ("[", "](https://example.org)"),
+    ] {
+        let raw = format!("{prefix}词{suffix}。");
+        let mut d = doc(&raw);
+        let end = prefix.len() + "词".len();
+        d.navigate(prefix.len(), false);
+        d.navigate(end, true);
+        d.finish_caret();
+        assert_eq!(d.copy(), "词");
+        d.navigate(end, false);
+        d.finish_caret();
+        d.paste_text(" a", true);
+        assert_eq!(d.raw(0), format!("{prefix}词{suffix} a。"));
+        d.source_mode = true;
+        d.navigate(end, false);
+        d.finish_caret();
+        assert_eq!(d.selection.head, end);
+    }
+}

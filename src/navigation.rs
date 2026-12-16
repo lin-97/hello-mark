@@ -6,9 +6,12 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 
-struct PathTip(String, Palette);
+// Leave room above the brand for the macOS traffic lights.
+pub const BRAND_TOP: f32 = if cfg!(target_os = "macos") { 33. } else { 12. };
 
-impl Render for PathTip {
+pub(crate) struct Tip(pub String, pub Palette);
+
+impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let p = self.1;
         div()
@@ -35,7 +38,7 @@ fn file_target(
 ) -> Stateful<Div> {
     let hint = path.to_string_lossy().into_owned();
     let target = path.to_owned();
-    row.tooltip(move |_, cx| cx.new(|_| PathTip(hint.clone(), p)).into())
+    row.tooltip(move |_, cx| cx.new(|_| Tip(hint.clone(), p)).into())
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |editor, event: &MouseDownEvent, _, cx| {
@@ -89,7 +92,7 @@ impl Editor {
             .on_click(cx.listener(move |this, _, w, cx| this.command(cmd, w, cx)))
     }
 
-    pub fn files(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+    pub fn files(&self, width: f32, p: Palette, cx: &mut Context<Self>) -> Div {
         let theme = match self.prefs.theme {
             Theme::System => "monitor",
             Theme::Light => "sun",
@@ -214,11 +217,11 @@ impl Editor {
         div()
             .flex()
             .flex_col()
-            .w(px(234.))
+            .w(px(width))
             .h_full()
             .flex_none()
             .bg(p.rail())
-            .child(dragbar().h(px(38.)))
+            .child(dragbar().h(px(BRAND_TOP)))
             .child(
                 div()
                     .id("brand")
@@ -358,7 +361,7 @@ impl Editor {
                         let hint = format!("更新到 HelloMark {version}");
                         s.child(
                             button("circle-arrow-up", p)
-                                .tooltip(move |_, cx| cx.new(|_| PathTip(hint.clone(), p)).into())
+                                .tooltip(move |_, cx| cx.new(|_| Tip(hint.clone(), p)).into())
                                 .on_click(cx.listener(|this, _, w, cx| this.view_update(w, cx))),
                         )
                     })
@@ -474,6 +477,7 @@ impl Editor {
     pub fn finder_panel(&self, p: Palette, w: &Window, cx: &mut Context<Self>) -> Div {
         let f = self.finder.as_ref().unwrap();
         let title = f.title();
+        let link = f.mode == Command::EditLink;
         let raw = f.query.text.to_string();
         let selection = f.query.selection;
         let parent = cx.entity();
@@ -600,7 +604,7 @@ impl Editor {
                     .mb(px(6.))
                     .border_b_1()
                     .border_color(p.border())
-                    .child(icon("search", p.muted()))
+                    .child(icon(if link { "link" } else { "search" }, p.muted()))
                     .child(
                         div()
                             .relative()
@@ -620,12 +624,57 @@ impl Editor {
                             })
                             .child(input),
                     )
-                    .child(button("x", p).on_click(cx.listener(|this, _, w, cx| {
-                        this.finder = None;
-                        this.changed(w, cx)
-                    }))),
+                    .child(
+                        button("x", p)
+                            .aria_label(if link {
+                                "关闭链接编辑"
+                            } else {
+                                "关闭查找"
+                            })
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                this.finder = None;
+                                this.changed(w, cx)
+                            })),
+                    ),
             )
-            .when(f.hits.is_empty(), |s| {
+            .when(link, |s| {
+                s.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px(px(8.))
+                        .text_size(px(13.))
+                        .text_color(p.muted())
+                        .child(
+                            if f.query
+                                .text
+                                .to_string()
+                                .trim()
+                                .contains(char::is_whitespace)
+                            {
+                                "地址不能包含空格或换行"
+                            } else {
+                                "按 Enter 确认"
+                            },
+                        )
+                        .child(
+                            div()
+                                .id("apply-link")
+                                .cursor_pointer()
+                                .rounded(px(5.))
+                                .px(px(12.))
+                                .py(px(6.))
+                                .bg(p.active())
+                                .text_color(p.ink())
+                                .child("应用")
+                                .on_click(cx.listener(|this, _, w, cx| {
+                                    this.command(Command::Newline, w, cx)
+                                })),
+                        ),
+                )
+            })
+            .when(!link && f.hits.is_empty(), |s| {
                 s.child(
                     div()
                         .px(px(12.))

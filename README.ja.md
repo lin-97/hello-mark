@@ -10,7 +10,7 @@
 <p align="center"><a href="README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong></p>
 
 <p align="center">
-  <a href="#ダウンロードとインストール"><strong>2.0.1 をダウンロード</strong></a> ·
+  <a href="#ダウンロードとインストール"><strong>2.0.2 をダウンロード</strong></a> ·
   <a href="#hellomark-2x">2.x の特徴</a> ·
   <a href="#性能測定">性能測定</a> ·
   <a href="#1x-からの移行">1.x からの移行</a> ·
@@ -70,9 +70,12 @@ Apple M5（16 GiB、macOS 27.0.1）で 2.0.0 が文書を開くのにかかっ�
 
 Markdown ファイルをウィンドウにドラッグし、整形された本文をクリックすると編集を始められます。`⌘/` または `Ctrl+/` でソース表示に切り替えても、編集履歴を引き継いで操作を取り消せます。
 
-- 選択した文字を右クリックすると、太字、斜体、インラインコードに変更できます。**設定 → 組版** で本文の文字サイズ、行間、表示幅を調整すると、すぐに反映されます。
-- **表**のセルに直接入力し、`Tab` で次のセルに移動できます。表計算ソフトから複数行を貼り付けると、表が自動で広がります。**コードブロック**をクリックすると右上に言語名が表示され、言語の変更やコードのコピーができます。
+- 文字を選択し、フローティングツールバーや右クリックメニューから書式やリンクを編集できます。**設定 → 編集とファイル** でツールバーを非表示にできます。
+- 本文の初期設定は 15 px、行の高さは文字サイズの 1.6 倍です。**設定 → 組版** でフォント、文字サイズ、行の高さ、段落間隔、本文の幅を変更できます。**コードブロック** では文字サイズと行番号の表示を設定できます。Java、SQL、JavaScript、TypeScript、Python、Rust、JSON の構文を色分けします。
+- **表**のセルに直接入力し、`Tab` で次のセルに移動できます。表計算ソフトから複数行を貼り付けると、表が自動で広がります。**コードブロック**をクリックすると、右下にコピーと言語切り替えのボタンが表示されます。
 - **スクリーンショット**を貼り付けると、初期設定では初回保存時に文書と同じ場所の `assets/` フォルダーに画像を保存し、相対パスで参照します。テキストを選択して URL を貼り付けるとリンクになります。
+- 外部画像は表示範囲に入ると配信元から取得します。**設定 → 編集とファイル** で外部画像の読み込みをオフにできます。
+- ファイル一覧の右端をドラッグして幅を変更できます。見出しがない場合や**アウトライン**を閉じた場合、長い文書にはスクロールバーが表示されます。
 - **アウトライン**から見出しへ移動できます。ファイル一覧を右クリックすると、ファイルの新規作成、名前の変更、移動ができます。
 - 右上のメニューから、オフラインで読める単一の **HTML** ファイルを書き出せます。PDF は macOS では直接書き出し、Windows と Linux ではブラウザーの印刷画面から保存します。
 
@@ -122,13 +125,13 @@ python3 scripts/package.py
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-linux-x64.tar.gz

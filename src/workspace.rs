@@ -12,19 +12,56 @@ use std::{
     time::Duration,
 };
 
+#[derive(Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum BodyFont {
+    #[default]
+    System,
+    Serif,
+    Mono,
+}
+
+impl BodyFont {
+    pub fn family(self) -> &'static str {
+        match self {
+            Self::System => ".SystemUIFont",
+            Self::Serif if cfg!(target_os = "macos") => "Songti SC",
+            Self::Serif if cfg!(windows) => "SimSun",
+            Self::Serif => "Noto Serif CJK SC",
+            Self::Mono if cfg!(target_os = "macos") => "Menlo",
+            Self::Mono if cfg!(windows) => "Consolas",
+            Self::Mono => "monospace",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Typography {
+    pub body_font: BodyFont,
     pub size: f32,
     pub leading: f32,
+    pub paragraph_gap: f32,
     pub width: f32,
+    pub code_size: f32,
+    pub line_numbers: bool,
+}
+
+impl Typography {
+    pub fn code_line(self) -> f32 {
+        (self.code_size * 1.6).ceil()
+    }
 }
 
 impl Default for Typography {
     fn default() -> Self {
         Self {
-            size: 17.,
-            leading: 29. / 17.,
+            body_font: BodyFont::System,
+            size: 15.,
+            leading: 1.6,
+            paragraph_gap: 18.,
             width: 760.,
+            code_size: 14.,
+            line_numbers: true,
         }
     }
 }
@@ -33,9 +70,12 @@ impl Default for Typography {
 #[serde(default)]
 pub struct Preferences {
     pub sidebar: bool,
+    pub sidebar_width: f32,
     pub show_outline: bool,
     pub typography: Typography,
+    pub selection_toolbar: bool,
     pub save_images: bool,
+    pub network_images: bool,
     pub automatic: bool,
     pub imported_draft: Option<String>,
     pub theme: Theme,
@@ -47,9 +87,12 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             sidebar: true,
+            sidebar_width: 234.,
             show_outline: true,
             typography: Typography::default(),
+            selection_toolbar: true,
             save_images: true,
+            network_images: true,
             automatic: false,
             imported_draft: None,
             theme: Theme::System,
@@ -272,6 +315,7 @@ pub struct Finder {
 impl Finder {
     pub fn title(&self) -> &'static str {
         match self.mode {
+            Command::EditLink => "输入链接地址",
             Command::Find => "在当前文档中查找",
             Command::SearchFolder => "在文件夹中搜索",
             Command::Headings => "定位标题",
@@ -438,6 +482,16 @@ impl Editor {
     pub fn show_finder(&mut self, mode: Command, w: &Window, cx: &mut Context<Self>) {
         let mut query = Document::new(String::new(), None, "");
         query.source_mode = true;
+        if mode == Command::EditLink
+            && let Some(range) = self.doc().link_range()
+        {
+            let url = self.doc().text.byte_slice(range).to_string();
+            query.replace(0..0, &url);
+            query.selection = Selection {
+                anchor: 0,
+                head: url.len(),
+            };
+        }
         self.finder = Some(Finder {
             mode,
             query,
@@ -452,6 +506,9 @@ impl Editor {
     }
     pub fn refresh_hits(&mut self, w: &Window, cx: &mut Context<Self>) {
         let Some(f) = &mut self.finder else { return };
+        if f.mode == Command::EditLink {
+            return;
+        }
         let q = f.query.text.to_string();
         let lower = q.to_lowercase();
         f.selected = 0;
@@ -602,6 +659,14 @@ impl Editor {
                 f.selected = next.min(f.hits.len().saturating_sub(1));
                 f.scroll.scroll_to_item(f.selected, ScrollStrategy::Center);
             }
+            Newline if f.mode == EditLink => {
+                let text = input.text.to_string();
+                let url = text.trim();
+                if !url.is_empty() && !url.contains(char::is_whitespace) {
+                    self.finder = None;
+                    self.page.invalidate(self.docs[self.active].set_link(url));
+                }
+            }
             Newline if f.pending.is_some() => f.accept_first = true,
             Newline => {
                 let i = f.selected;
@@ -618,7 +683,7 @@ impl Editor {
                 input.erase(action == EraseRight);
                 self.refresh_hits(w, cx)
             }
-            PasteText => {
+            PasteText | PastePlain => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
                     input.replace(input.selection.range(), text.lines().next().unwrap_or(""));
                     self.refresh_hits(w, cx)
@@ -633,6 +698,25 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::Workspace;
+
+    #[test]
+    fn typography_keeps_existing_preferences_and_defaults_new_fields() {
+        let old = r#"{"typography":{"size":17,"leading":1.8,"width":720},"sidebar":false}"#;
+        let mut prefs: super::Preferences = serde_json::from_str(old).unwrap();
+        let style = prefs.typography;
+        assert!(!prefs.sidebar && prefs.selection_toolbar && style.line_numbers);
+        assert_eq!((style.size, style.leading, style.width), (17., 1.8, 720.));
+        assert_eq!((style.code_size, style.paragraph_gap), (14., 18.));
+        prefs.typography.body_font = super::BodyFont::Serif;
+        prefs.typography.code_size = 16.;
+        prefs.typography.paragraph_gap = 12.;
+        prefs.typography.line_numbers = false;
+        prefs.selection_toolbar = false;
+        let saved = serde_json::to_vec(&prefs).unwrap();
+        let restored: super::Preferences = serde_json::from_slice(&saved).unwrap();
+        assert!(restored.typography == prefs.typography && !restored.selection_toolbar);
+    }
+
     #[test]
     fn tree_respects_expansion() {
         let mut ws = Workspace::default();

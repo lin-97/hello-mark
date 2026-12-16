@@ -1,4 +1,4 @@
-use crate::{Command, Editor, Popup, Theme, highlight::LANGUAGES, layout::Palette};
+use crate::{Command, Drag, Editor, Popup, Theme, highlight::LANGUAGES, layout::Palette};
 use gpui::{prelude::*, *};
 
 // Keep GPUI's layout, hit targets and painted glyphs for the visible headings
@@ -160,112 +160,6 @@ pub(crate) fn entry(
         .when(checked, |row| row.child(icon("check", p.muted())))
 }
 impl Editor {
-    fn text_menu(&self, menu: Div, p: Palette, cx: &mut Context<Self>) -> Div {
-        use crate::markdown::Kind;
-        use crate::table::{ACTIONS, TableAction};
-        use Command::*;
-
-        let doc = self.doc();
-        let kind = doc.kind(doc.row());
-        let divider = || div().h(px(1.)).mx(px(5.)).my(px(4.)).bg(p.border());
-        let row = |items: &[(&'static str, Command)]| {
-            div()
-                .flex()
-                .w_full()
-                .children(items.iter().map(|&(label, action)| {
-                    let disabled =
-                        matches!(action, CutText | CopyText) && doc.selection.range().is_empty();
-                    div()
-                        .id(label)
-                        .role(Role::Button)
-                        .aria_label(label)
-                        .flex_1()
-                        .flex()
-                        .h(px(30.))
-                        .justify_center()
-                        .items_center()
-                        .rounded(px(5.))
-                        .text_size(px(13.))
-                        .child(label)
-                        .when(disabled, |s| s.text_color(p.subtle()))
-                        .when(!disabled, |s| {
-                            s.cursor_pointer().hover(move |s| s.bg(p.hover())).on_click(
-                                cx.listener(move |this, _, w, cx| this.command(action, w, cx)),
-                            )
-                        })
-                }))
-        };
-        let clipboard = row(&[
-            ("剪切", CutText),
-            ("复制", CopyText),
-            ("粘贴", PasteText),
-            ("全选", AllText),
-        ]);
-        if matches!(kind, Kind::Code { .. }) {
-            return menu.child(clipboard);
-        }
-        let inline = row(&[
-            ("加粗", BoldText),
-            ("斜体", ItalicText),
-            ("删除线", StrikeText),
-            ("行内代码", InlineCode),
-        ]);
-        if let Kind::Table { widths, header, .. } = kind {
-            return menu
-                .children(
-                    ACTIONS
-                        .into_iter()
-                        .filter(|(a, _)| {
-                            !(*header
-                                && matches!(a, TableAction::RemoveRow | TableAction::RowAbove)
-                                || widths.len() == 1 && *a == TableAction::RemoveCol)
-                        })
-                        .enumerate()
-                        .map(|(i, (action, label))| {
-                            entry(i, label, false, p).on_click(cx.listener(
-                                move |this, _, w, cx| {
-                                    let edit = this.docs[this.active].edit_table(action);
-                                    this.page.invalidate(edit);
-                                    this.changed(w, cx)
-                                },
-                            ))
-                        }),
-                )
-                .child(divider())
-                .child(inline)
-                .child(clipboard);
-        }
-        menu.child(clipboard)
-            .child(divider())
-            .child(inline)
-            .child(row(&[
-                ("正文", Paragraph),
-                ("H1", Heading1),
-                ("H2", Heading2),
-                ("H3", Heading3),
-                ("H4", Heading4),
-                ("H5", Heading5),
-                ("H6", Heading6),
-            ]))
-            .child(divider())
-            .children(
-                [
-                    ("引用", QuoteBlock),
-                    ("无序列表", UnorderedList),
-                    ("有序列表", OrderedList),
-                    ("任务列表", TaskList),
-                    ("插入表格", InsertTable),
-                    ("插入代码块", InsertCode),
-                ]
-                .into_iter()
-                .enumerate()
-                .map(|(i, (label, action))| {
-                    entry(i, label, false, p)
-                        .on_click(cx.listener(move |this, _, w, cx| this.command(action, w, cx)))
-                }),
-            )
-    }
-
     fn popup_menu(&self, popup: Popup, p: Palette, w: &Window, cx: &mut Context<Self>) -> Div {
         let menu = div()
             .absolute()
@@ -285,6 +179,7 @@ impl Editor {
             }));
         match popup {
             Popup::File(at, path, dir) => self.file_menu(menu, at, (path, dir), p, w, cx),
+            Popup::Selection(at) => self.selection_menu(menu, at, p, cx),
             Popup::Context(at) => div().absolute().child(
                 anchored()
                     .position(at)
@@ -310,21 +205,25 @@ impl Editor {
                     ))
                 }),
             ),
-            Popup::Brand => menu.left(px(16.)).top(px(76.)).children(
-                [
-                    ("新建文档", Command::NewFile),
-                    ("打开文件…", Command::OpenFile),
-                    ("打开文件夹…", Command::OpenFolder),
-                    ("保存", Command::SaveFile),
-                    ("另存为…", Command::SaveAs),
-                ]
-                .into_iter()
-                .enumerate()
-                .map(|(i, (label, action))| {
-                    entry(i, label, false, p)
-                        .on_click(cx.listener(move |this, _, w, cx| this.command(action, w, cx)))
-                }),
-            ),
+            Popup::Brand => menu
+                .left(px(16.))
+                .top(px(crate::navigation::BRAND_TOP + 39.))
+                .children(
+                    [
+                        ("新建文档", Command::NewFile),
+                        ("打开文件…", Command::OpenFile),
+                        ("打开文件夹…", Command::OpenFolder),
+                        ("保存", Command::SaveFile),
+                        ("另存为…", Command::SaveAs),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (label, action))| {
+                        entry(i, label, false, p).on_click(
+                            cx.listener(move |this, _, w, cx| this.command(action, w, cx)),
+                        )
+                    }),
+                ),
             Popup::More => {
                 let star = self
                     .doc()
@@ -373,46 +272,24 @@ impl Editor {
             }
             Popup::Settings(tab) => self.settings_dialog(tab, p, cx),
             Popup::Language(fence, bounds) => {
-                let y = bounds.bottom().min(w.viewport_size().height - px(236.));
-                let current = self.doc().language(fence);
-                menu.left(bounds.right() - px(162.))
-                    .top(y)
-                    .children(LANGUAGES.iter().enumerate().map(|(i, &(lang, label))| {
-                        entry(i, label, lang == crate::highlight::canonical(&current), p).on_click(
-                            cx.listener(move |this, _, w, cx| {
+                let height = px(LANGUAGES.len() as f32 * 30. + 12.);
+                let y = if bounds.bottom() + height + px(6.) <= w.viewport_size().height {
+                    bounds.bottom()
+                } else {
+                    bounds.top() - height
+                };
+                let current = crate::highlight::language_info(&self.doc().language(fence));
+                menu.left(bounds.right() - px(162.)).top(y).children(
+                    LANGUAGES.iter().enumerate().map(|(i, &(lang, label))| {
+                        entry(i, label, current == Some((lang, label)), p).on_click(cx.listener(
+                            move |this, _, w, cx| {
                                 this.docs[this.active].change_language(fence, lang);
                                 this.page.invalidate(None);
                                 this.changed(w, cx);
-                            }),
-                        )
-                    }))
-                    .child(entry(6, "复制代码", false, p).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            let doc = this.doc();
-                            let last = (fence + 1..doc.index.rows.len())
-                                .find(|i| {
-                                    matches!(
-                                        doc.kind(*i),
-                                        crate::markdown::Kind::Code { last: true, .. }
-                                    )
-                                })
-                                .unwrap();
-                            let end = if matches!(
-                                doc.kind(last),
-                                crate::markdown::Kind::Code { empty: true, .. }
-                            ) {
-                                doc.base(last)
-                            } else {
-                                doc.base(last) + doc.raw(last).len()
-                            };
-                            let range = doc.base(fence + 1)..end;
-                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                doc.text.byte_slice(range).to_string(),
-                            ));
-                            this.popup = None;
-                            cx.notify();
-                        },
-                    )))
+                            },
+                        ))
+                    }),
+                )
             }
         }
     }
@@ -521,10 +398,15 @@ impl Render for Editor {
         let p = Palette(dark);
         let view = cx.entity();
         let paint = view.clone();
+        let show_outline = self.outline_visible();
+        let sidebar_width = self.sidebar_width(w);
         let body = canvas(
             move |bounds, w, cx| {
                 view.update(cx, |this, cx| {
-                    if this.page.style != this.prefs.typography {
+                    if this.page.style != this.prefs.typography
+                        || this.page.network_images != this.prefs.network_images
+                    {
+                        this.page.network_images = this.prefs.network_images;
                         this.page.style = this.prefs.typography;
                         if this.page.width != 0. {
                             this.page.invalidate(None);
@@ -544,6 +426,25 @@ impl Render for Editor {
                 });
             },
             move |bounds, (), w, cx| {
+                // A divider drag can leave its narrow hit area in the first mouse event.
+                let moving = paint.clone();
+                w.on_mouse_event(move |event: &MouseMoveEvent, phase, w, cx| {
+                    if phase == DispatchPhase::Capture
+                        && event.dragging()
+                        && moving.read(cx).drag.is_some()
+                    {
+                        moving.update(cx, |editor, cx| editor.mouse_move(event, w, cx));
+                    }
+                });
+                let release = paint.clone();
+                w.on_mouse_event(move |event: &MouseUpEvent, phase, w, cx| {
+                    if phase == DispatchPhase::Capture
+                        && event.button == MouseButton::Left
+                        && release.read(cx).drag.is_some()
+                    {
+                        release.update(cx, |editor, cx| editor.mouse_up(w, cx));
+                    }
+                });
                 let focus = paint.read(cx).focus.clone();
                 let editing = !paint.read(cx).settings_open();
                 if editing {
@@ -556,11 +457,17 @@ impl Render for Editor {
                         w,
                         cx,
                     );
+                    if !show_outline && let Some(thumb) = this.page.scrollbar(this.doc()) {
+                        let active = matches!(this.drag, Some(Drag::Scrollbar(_)));
+                        let color = p.muted().opacity(if active { 0.8 } else { 0.45 });
+                        w.paint_quad(fill(thumb, color).corner_radii(px(3.)));
+                    }
                 });
             },
         )
         .size_full();
         let d = self.doc();
+        let hovered_control = self.page.code_control_at(w.mouse_position());
         let center = div()
             .flex_1()
             .min_w_0()
@@ -570,18 +477,20 @@ impl Render for Editor {
             .role(Role::MultilineTextInput)
             .aria_label("Markdown 正文")
             .when(w.is_a11y_active(), |s| s.aria_value(d.raw(d.row())))
-            .cursor(CursorStyle::IBeam)
+            .cursor(if hovered_control.is_some() {
+                CursorStyle::PointingHand
+            } else {
+                CursorStyle::IBeam
+            })
+            .when(self.page.label.is_some(), |s| {
+                s.on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                    if this.page.code_control_at(event.position) != hovered_control {
+                        cx.notify();
+                    }
+                }))
+            })
             .on_mouse_down(MouseButton::Right, cx.listener(Self::mouse_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
-            .on_mouse_move(cx.listener(Self::mouse_move))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| this.dragging = false),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| this.dragging = false),
-            )
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
                 let d = &mut this.docs[this.active];
                 let before = this.page.current(d);
@@ -597,7 +506,18 @@ impl Render for Editor {
                 this.popup = None;
                 cx.notify()
             }))
-            .child(body);
+            .child(body)
+            .when(!show_outline, |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(13.))
+                        .cursor_default(),
+                )
+            });
         let status = div()
             .h(px(36.))
             .flex_none()
@@ -648,9 +568,7 @@ impl Render for Editor {
                     .flex_1()
                     .min_h_0()
                     .child(center)
-                    .when(!self.zen && self.prefs.show_outline, |s| {
-                        s.child(self.cached_outline(p, cx))
-                    }),
+                    .when(show_outline, |s| s.child(self.cached_outline(p, cx))),
             )
             .when(!self.zen, |s| s.child(status));
         self.root(cx)
@@ -673,9 +591,34 @@ impl Render for Editor {
             .bg(p.rail())
             .overflow_hidden()
             .when(!self.zen && self.prefs.sidebar, |s| {
-                s.child(self.files(p, cx))
+                s.child(self.files(sidebar_width, p, cx))
             })
             .child(main)
+            .when(!self.zen && self.prefs.sidebar, |s| {
+                let resizing = matches!(self.drag, Some(Drag::Sidebar(_)));
+                s.child(
+                    div()
+                        .id("sidebar-divider")
+                        .absolute()
+                        .left(px(sidebar_width - 4.))
+                        .w(px(9.))
+                        .top(px(8.))
+                        .bottom(px(8.))
+                        .cursor(CursorStyle::ResizeLeftRight)
+                        .px(px(3.))
+                        .when(resizing, |s| s.bg(p.active()))
+                        .hover(move |s| s.bg(p.active()))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                                this.drag =
+                                    Some(Drag::Sidebar(f32::from(e.position.x) - sidebar_width));
+                                cx.stop_propagation();
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .when_some(self.popup.clone(), |s, menu| {
                 s.child(self.popup_menu(menu, p, w, cx))
             })

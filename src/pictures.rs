@@ -9,6 +9,7 @@ use std::{
     fs,
     io::{self, Write},
     path::{Component, Path, PathBuf},
+    sync::OnceLock,
 };
 use tempfile::NamedTempFile;
 use uuid::Uuid;
@@ -42,13 +43,28 @@ fn supported(path: &Path) -> bool {
     })
 }
 
-// GPUI decodes embedded images on its asset executor, as it does for local files.
+// GPUI runs embedded image loads on its background executor and caches them by URL.
+// The default GPUI client does not implement HTTP. Reuse our native TLS configuration.
 pub struct Assets;
 
 impl gpui::AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<std::borrow::Cow<'static, [u8]>>> {
         if let Some(data) = inline_data(path) {
             return Ok(Some(BASE64_STANDARD.decode(data)?.into()));
+        }
+        if path.starts_with("https://") || path.starts_with("http://") {
+            static CLIENT: OnceLock<ureq::Agent> = OnceLock::new();
+            let bytes = CLIENT
+                .get_or_init(|| crate::http_agent(12))
+                .get(path)
+                .header("Accept", "image/*")
+                .call()?
+                .body_mut()
+                .with_config()
+                .limit(32 * 1024 * 1024)
+                .read_to_vec()?;
+            extension(&bytes)?;
+            return Ok(Some(bytes.into()));
         }
         crate::Icons.load(path)
     }
@@ -63,7 +79,25 @@ pub fn inline_data(src: &str) -> Option<&str> {
     matches!(kind, "png" | "jpeg" | "gif" | "webp" | "bmp" | "tiff").then_some(data)
 }
 
-pub fn resolve(doc: &Document, src: &str) -> Option<gpui::Resource> {
+pub fn resolve(doc: &Document, src: &str, network_images: bool) -> Option<gpui::Resource> {
+    if src.starts_with("//") || src.contains("://") {
+        if !network_images {
+            return None;
+        }
+        let mut url = if src.starts_with("//") {
+            url::Url::parse(&format!("https:{src}")).ok()?
+        } else {
+            url::Url::parse(src).ok()?
+        };
+        if !matches!(url.scheme(), "https" | "http")
+            || !url.username().is_empty()
+            || url.password().is_some()
+        {
+            return None;
+        }
+        url.set_fragment(None);
+        return Some(gpui::Resource::Embedded(url.as_str().to_owned().into()));
+    }
     if inline_data(src).is_some() {
         return Some(gpui::Resource::Embedded(src.to_owned().into()));
     }
@@ -267,5 +301,29 @@ impl Editor {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remote_images_are_opt_out_and_not_local_files() {
+        let d = Document::new("test.md".into(), None, "");
+        let url = "https://example.org/image?id=1&v=2#photo";
+        assert!(local_path(url).is_none());
+        assert!(resolve(&d, url, false).is_none());
+        assert!(resolve(&d, "file:///tmp/image.png", true).is_none());
+        for src in [
+            url,
+            "//example.org/image?id=1&v=2",
+            "HTTPS://example.org/image?id=1&v=2",
+        ] {
+            let Some(gpui::Resource::Embedded(name)) = resolve(&d, src, true) else {
+                panic!()
+            };
+            assert_eq!(name.as_ref(), "https://example.org/image?id=1&v=2");
+        }
     }
 }
