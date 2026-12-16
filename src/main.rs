@@ -23,6 +23,7 @@ mod pictures;
 #[cfg(target_os = "macos")]
 mod print_macos;
 mod search;
+mod settings;
 mod storage;
 mod table;
 mod ui;
@@ -81,7 +82,7 @@ enum Popup {
     File(Point<Pixels>, PathBuf, bool),
     Language(usize, Bounds<Pixels>),
     Theme,
-    Options,
+    Settings(settings::Tab),
     More,
     Brand,
     Context(Point<Pixels>),
@@ -146,6 +147,7 @@ macro_rules! commands {
 }
 
 commands! {
+    OpenSettings=>"secondary-,", ToggleFullscreen=>"f11",
     NewFile=>"secondary-n", OpenFile=>"secondary-o", SaveFile=>"secondary-s", SaveAs=>"secondary-shift-s", CloseFile=>"secondary-w", QuitApp=>"secondary-q",
     PrintFile=>"secondary-p", ExportPdf=>"secondary-shift-p", ExportHtml=>"secondary-shift-e",
     UndoEdit=>"secondary-z", RedoEdit=>"secondary-shift-z", CopyText=>"secondary-c", CutText=>"secondary-x", PasteText=>"secondary-v", AllText=>"secondary-a",
@@ -166,7 +168,11 @@ commands! {
 
 fn menus(cx: &mut App) {
     cx.set_menus([
-        Menu::new("HelloMark").items([MenuItem::action("退出 HelloMark", QuitApp)]),
+        Menu::new("HelloMark").items([
+            MenuItem::action("设置…", OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action("退出 HelloMark", QuitApp),
+        ]),
         Menu::new("文件").items([
             MenuItem::action("新建", NewFile),
             MenuItem::action("打开文件…", OpenFile),
@@ -222,6 +228,7 @@ fn menus(cx: &mut App) {
         ]),
         Menu::new("视图").items([
             MenuItem::action("专注模式", ToggleFocus),
+            MenuItem::action("切换全屏", ToggleFullscreen),
             MenuItem::action("显示或隐藏文件栏", ToggleSidebar),
             MenuItem::action("显示或隐藏大纲", ToggleOutline),
             MenuItem::action("Markdown 源码", ToggleSource),
@@ -414,6 +421,16 @@ impl Editor {
 
     fn command(&mut self, action: Command, window: &mut Window, cx: &mut Context<Self>) {
         use Command::*;
+        if self.settings_open() && !matches!(action, EscapeMenu | QuitApp) {
+            return;
+        }
+        if action == OpenSettings {
+            self.finder = None;
+            self.dragging = false;
+            self.popup = Some(Popup::Settings(settings::Tab::Typography));
+            cx.notify();
+            return;
+        }
         if self.finder.is_some() {
             if matches!(
                 action,
@@ -502,6 +519,7 @@ impl Editor {
                 *visible = !*visible;
                 self.prefs.save();
             }
+            ToggleFullscreen => window.toggle_fullscreen(),
             ToggleFocus => self.zen = !self.zen,
             EscapeMenu => self.zen = false,
             ToggleTheme => {
@@ -623,7 +641,7 @@ impl Editor {
             let d = &mut self.docs[self.active];
             if let Some(pos) = self.page.hit(d, event.position) {
                 let r = d.selection.range();
-                if !(r.start..=r.end).contains(&pos) || d.kind(d.text.byte_to_line(pos)).table() {
+                if !(r.start..=r.end).contains(&pos) {
                     d.navigate(pos, false)
                 }
                 self.popup = Some(Popup::Context(event.position));

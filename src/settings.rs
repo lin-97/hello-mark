@@ -1,0 +1,355 @@
+use crate::{Command, Editor, Popup, Theme, layout::Palette, ui::icon, workspace::Typography};
+use gpui::{prelude::*, *};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tab {
+    Typography,
+    Appearance,
+    Files,
+    Updates,
+}
+
+const TABS: [(Tab, &str); 4] = [
+    (Tab::Typography, "排版"),
+    (Tab::Appearance, "外观"),
+    (Tab::Files, "编辑与文件"),
+    (Tab::Updates, "更新"),
+];
+
+fn row(label: &'static str) -> Div {
+    div()
+        .h(px(48.))
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(label)
+}
+
+fn action(label: &'static str, p: Palette) -> Stateful<Div> {
+    div()
+        .id(label)
+        .role(Role::Button)
+        .aria_label(label)
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(30.))
+        .px(px(10.))
+        .rounded(px(6.))
+        .cursor_pointer()
+        .hover(move |s| s.bg(p.hover()))
+}
+
+fn toggle(label: &'static str, enabled: bool, p: Palette) -> Stateful<Div> {
+    row(label)
+        .id(label)
+        .role(Role::Button)
+        .aria_label(label)
+        .cursor_pointer()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .p(px(3.))
+                .w(px(34.))
+                .h(px(20.))
+                .rounded_full()
+                .bg(if enabled {
+                    p.ink()
+                } else {
+                    p.pair(0xc6c7cb, 0x53545b)
+                })
+                .when(enabled, |s| s.justify_end())
+                .child(div().size(px(14.)).rounded_full().bg(p.paper())),
+        )
+}
+
+fn typography_panel(style: Typography, p: Palette, cx: &mut Context<Editor>) -> Div {
+    let mut body = div().flex().flex_col();
+    for (i, (label, value)) in [
+        ("正文字号", format!("{} px", style.size)),
+        ("行高", format!("{:.1} 倍", style.leading)),
+        ("正文宽度", format!("{} px", style.width)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let step = |delta: f32, text: &'static str| {
+            let mut next = style;
+            match i {
+                0 => next.size = (style.size + delta).clamp(14., 24.),
+                1 => next.leading = ((style.leading * 10.).round() + delta).clamp(14., 22.) / 10.,
+                _ => next.width = (style.width + delta * 40.).clamp(560., 960.),
+            }
+            div()
+                .id((label, usize::from(delta > 0.)))
+                .role(Role::Button)
+                .aria_label(format!(
+                    "{}{label}",
+                    if delta > 0. { "增加" } else { "减小" }
+                ))
+                .size(px(28.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(16.))
+                .rounded(px(5.))
+                .child(text)
+                .when(next == style, |s| s.opacity(0.35))
+                .when(next != style, |s| {
+                    s.cursor_pointer()
+                        .hover(move |s| s.bg(p.active()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.prefs.typography = next;
+                            this.prefs.save();
+                            cx.notify();
+                        }))
+                })
+        };
+        body = body.child(
+            row(label).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .bg(p.rail())
+                    .rounded(px(7.))
+                    .p(px(2.))
+                    .child(step(-1., "−"))
+                    .child(div().w(px(76.)).text_center().child(value))
+                    .child(step(1., "+")),
+            ),
+        );
+    }
+    body.child(
+        div()
+            .mt(px(12.))
+            .h(px(126.))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .px(px(16.))
+            .bg(p.rail())
+            .rounded(px(8.))
+            .text_size(px(style.size))
+            .line_height(px((style.size * style.leading).round()))
+            .child("清晨的光落在书页上。")
+            .child("翻到下一页，继续写。"),
+    )
+}
+
+impl Editor {
+    pub fn settings_open(&self) -> bool {
+        matches!(self.popup, Some(Popup::Settings(_)))
+    }
+
+    pub fn settings_dialog(&self, tab: Tab, p: Palette, cx: &mut Context<Self>) -> Div {
+        let close = cx.listener(|this, _, _, cx| {
+            this.popup = None;
+            cx.notify();
+        });
+        let nav = div()
+            .w(px(150.))
+            .h_full()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .px(px(12.))
+            .bg(p.rail())
+            .border_r_1()
+            .border_color(p.border())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .h(px(68.))
+                    .pl(px(12.))
+                    .text_size(px(17.))
+                    .font_weight(FontWeight::BOLD)
+                    .child("设置"),
+            )
+            .gap(px(3.))
+            .children(TABS.map(|(id, label)| {
+                action(label, p)
+                    .justify_start()
+                    .px(px(12.))
+                    .h(px(34.))
+                    .child(label)
+                    .when(id == tab, |s| {
+                        s.bg(p.active())
+                            .font_weight(FontWeight::MEDIUM)
+                            .hover(move |s| s.bg(p.active()))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.popup = Some(Popup::Settings(id));
+                        cx.notify();
+                    }))
+            }));
+
+        let title = TABS.iter().find(|(id, _)| *id == tab).unwrap().1;
+        let header = div()
+            .flex()
+            .items_center()
+            .h(px(68.))
+            .gap(px(8.))
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title),
+            )
+            .when(tab == Tab::Typography, |s| {
+                s.child(
+                    action("恢复默认排版", p)
+                        .text_color(p.muted())
+                        .child("恢复默认")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.prefs.typography = Typography::default();
+                            this.prefs.save();
+                            cx.notify();
+                        })),
+                )
+            })
+            .child(
+                action("关闭设置", p)
+                    .w(px(30.))
+                    .px_0()
+                    .child(icon("x", p.muted()))
+                    .on_click(close),
+            );
+
+        let view_toggle = |label, enabled, command| {
+            toggle(label, enabled, p).on_click(cx.listener(move |this, _, w, cx| {
+                this.popup = None;
+                this.command(command, w, cx);
+                this.popup = Some(Popup::Settings(tab));
+            }))
+        };
+        let content =
+            match tab {
+                Tab::Typography => typography_panel(self.prefs.typography, p, cx),
+                Tab::Appearance => div()
+                    .child(
+                        row("主题").child(
+                            div()
+                                .flex()
+                                .bg(p.rail())
+                                .rounded(px(7.))
+                                .p(px(2.))
+                                .children(
+                                    [
+                                        (Theme::Light, "浅色"),
+                                        (Theme::Dark, "深色"),
+                                        (Theme::System, "跟随系统"),
+                                    ]
+                                    .map(|(theme, name)| {
+                                        action(name, p)
+                                            .child(name)
+                                            .when(theme == self.prefs.theme, |s| {
+                                                s.bg(p.active()).hover(move |s| s.bg(p.active()))
+                                            })
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.prefs.theme = theme;
+                                                this.prefs.save();
+                                                cx.notify();
+                                            }))
+                                    }),
+                                ),
+                        ),
+                    )
+                    .child(view_toggle(
+                        "显示文件栏",
+                        self.prefs.sidebar,
+                        Command::ToggleSidebar,
+                    ))
+                    .child(view_toggle(
+                        "显示文档大纲",
+                        self.prefs.show_outline,
+                        Command::ToggleOutline,
+                    ))
+                    .child(view_toggle("专注模式", self.zen, Command::ToggleFocus)),
+                Tab::Files => div()
+                    .child(view_toggle(
+                        "Markdown 源码",
+                        self.doc().source_mode,
+                        Command::ToggleSource,
+                    ))
+                    .child(
+                        toggle("首次保存时将图片存入 assets", self.prefs.save_images, p).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.prefs.save_images = !this.prefs.save_images;
+                                this.prefs.save();
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        row("迁移旧版草稿与偏好").child(
+                            action("导入 1.x 数据", p)
+                                .bg(p.rail())
+                                .child("导入 1.x 数据…")
+                                .on_click(cx.listener(|this, _, w, cx| this.import_backup(w, cx))),
+                        ),
+                    ),
+                Tab::Updates => {
+                    let label = if self.updates.downloading {
+                        "正在下载并校验…"
+                    } else if self.updates.checking {
+                        "正在检查…"
+                    } else {
+                        "检查更新"
+                    };
+                    div()
+                        .child(
+                            row(concat!("HelloMark ", env!("CARGO_PKG_VERSION"))).child(
+                                action(label, p)
+                                    .bg(p.rail())
+                                    .child(label)
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        this.popup = None;
+                                        this.check_updates(true, w, cx);
+                                        cx.notify();
+                                    })),
+                            ),
+                        )
+                        .child(toggle("启动时检查更新", self.prefs.automatic, p).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.prefs.automatic = !this.prefs.automatic;
+                                this.prefs.save();
+                                cx.notify();
+                            }),
+                        ))
+                }
+            };
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .justify_center()
+            .items_center()
+            .bg(black().opacity(0.24))
+            .occlude()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.popup = None;
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .w(px(610.))
+                    .h(px(390.))
+                    .text_size(px(14.))
+                    .rounded(px(13.))
+                    .overflow_hidden()
+                    .bg(p.paper())
+                    .shadow_lg()
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(nav)
+                    .child(div().flex_1().px(px(24.)).child(header).child(content)),
+            )
+    }
+}

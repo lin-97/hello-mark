@@ -49,6 +49,7 @@ pub fn button(name: &'static str, p: Palette) -> Stateful<Div> {
         .id(name)
         .role(Role::Button)
         .aria_label(label)
+        .occlude()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .size(px(28.))
         .flex()
@@ -79,13 +80,63 @@ pub fn dragbar() -> Div {
         .flex_none()
         .flex()
         .items_center()
-        .on_mouse_down(MouseButton::Left, |e, w, _| {
-            if e.click_count == 2 {
-                w.zoom_window()
-            } else {
-                w.start_window_move()
-            }
+        .when(cfg!(windows), |s| {
+            s.window_control_area(WindowControlArea::Drag)
         })
+        .when(!cfg!(windows), |s| {
+            s.on_mouse_down(MouseButton::Left, |e, w, _| {
+                if e.click_count == 2 {
+                    w.zoom_window()
+                } else {
+                    w.start_window_move()
+                }
+            })
+        })
+}
+
+pub const CAPTION_WIDTH: f32 = 42.;
+
+// Windows performs the non-client actions, including Snap Layouts and WM_CLOSE.
+// Each button occludes the draggable caption behind it.
+pub fn window_buttons(maximized: bool, p: Palette) -> Div {
+    use WindowControlArea::{Close, Max, Min};
+    let controls = [
+        (Min, "最小化", "\u{e921}"),
+        if maximized {
+            (Max, "还原窗口", "\u{e923}")
+        } else {
+            (Max, "最大化", "\u{e922}")
+        },
+        (Close, "关闭窗口", "\u{e8bb}"),
+    ];
+    div()
+        .flex()
+        .flex_none()
+        .h_full()
+        .children(controls.into_iter().map(|(area, label, glyph)| {
+            div()
+                .id(label)
+                .role(Role::Button)
+                .aria_label(label)
+                .occlude()
+                .window_control_area(area)
+                .flex()
+                .justify_center()
+                .items_center()
+                .h_full()
+                .w(px(CAPTION_WIDTH))
+                .font_family("Segoe MDL2 Assets")
+                .text_size(px(10.))
+                .text_color(p.ink())
+                .hover(move |s| {
+                    if area == Close {
+                        s.bg(rgb(0xc42b1c)).text_color(rgb(0xffffff))
+                    } else {
+                        s.bg(p.active())
+                    }
+                })
+                .child(glyph)
+        }))
 }
 pub(crate) fn entry(
     id: usize,
@@ -109,6 +160,112 @@ pub(crate) fn entry(
         .when(checked, |row| row.child(icon("check", p.muted())))
 }
 impl Editor {
+    fn text_menu(&self, menu: Div, p: Palette, cx: &mut Context<Self>) -> Div {
+        use crate::markdown::Kind;
+        use crate::table::{ACTIONS, TableAction};
+        use Command::*;
+
+        let doc = self.doc();
+        let kind = doc.kind(doc.row());
+        let divider = || div().h(px(1.)).mx(px(5.)).my(px(4.)).bg(p.border());
+        let row = |items: &[(&'static str, Command)]| {
+            div()
+                .flex()
+                .w_full()
+                .children(items.iter().map(|&(label, action)| {
+                    let disabled =
+                        matches!(action, CutText | CopyText) && doc.selection.range().is_empty();
+                    div()
+                        .id(label)
+                        .role(Role::Button)
+                        .aria_label(label)
+                        .flex_1()
+                        .flex()
+                        .h(px(30.))
+                        .justify_center()
+                        .items_center()
+                        .rounded(px(5.))
+                        .text_size(px(13.))
+                        .child(label)
+                        .when(disabled, |s| s.text_color(p.subtle()))
+                        .when(!disabled, |s| {
+                            s.cursor_pointer().hover(move |s| s.bg(p.hover())).on_click(
+                                cx.listener(move |this, _, w, cx| this.command(action, w, cx)),
+                            )
+                        })
+                }))
+        };
+        let clipboard = row(&[
+            ("剪切", CutText),
+            ("复制", CopyText),
+            ("粘贴", PasteText),
+            ("全选", AllText),
+        ]);
+        if matches!(kind, Kind::Code { .. }) {
+            return menu.child(clipboard);
+        }
+        let inline = row(&[
+            ("加粗", BoldText),
+            ("斜体", ItalicText),
+            ("删除线", StrikeText),
+            ("行内代码", InlineCode),
+        ]);
+        if let Kind::Table { widths, header, .. } = kind {
+            return menu
+                .children(
+                    ACTIONS
+                        .into_iter()
+                        .filter(|(a, _)| {
+                            !(*header
+                                && matches!(a, TableAction::RemoveRow | TableAction::RowAbove)
+                                || widths.len() == 1 && *a == TableAction::RemoveCol)
+                        })
+                        .enumerate()
+                        .map(|(i, (action, label))| {
+                            entry(i, label, false, p).on_click(cx.listener(
+                                move |this, _, w, cx| {
+                                    let edit = this.docs[this.active].edit_table(action);
+                                    this.page.invalidate(edit);
+                                    this.changed(w, cx)
+                                },
+                            ))
+                        }),
+                )
+                .child(divider())
+                .child(inline)
+                .child(clipboard);
+        }
+        menu.child(clipboard)
+            .child(divider())
+            .child(inline)
+            .child(row(&[
+                ("正文", Paragraph),
+                ("H1", Heading1),
+                ("H2", Heading2),
+                ("H3", Heading3),
+                ("H4", Heading4),
+                ("H5", Heading5),
+                ("H6", Heading6),
+            ]))
+            .child(divider())
+            .children(
+                [
+                    ("引用", QuoteBlock),
+                    ("无序列表", UnorderedList),
+                    ("有序列表", OrderedList),
+                    ("任务列表", TaskList),
+                    ("插入表格", InsertTable),
+                    ("插入代码块", InsertCode),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(i, (label, action))| {
+                    entry(i, label, false, p)
+                        .on_click(cx.listener(move |this, _, w, cx| this.command(action, w, cx)))
+                }),
+            )
+    }
+
     fn popup_menu(&self, popup: Popup, p: Palette, w: &Window, cx: &mut Context<Self>) -> Div {
         let menu = div()
             .absolute()
@@ -128,58 +285,12 @@ impl Editor {
             }));
         match popup {
             Popup::File(at, path, dir) => self.file_menu(menu, at, (path, dir), p, w, cx),
-            Popup::Context(at) => {
-                use crate::markdown::Kind;
-                use crate::table::{ACTIONS, TableAction};
-                use Command::*;
-                let d = self.doc();
-                let kind = d.kind(d.row());
-                let menu = menu
-                    .left(at.x.min(w.viewport_size().width - px(170.)))
-                    .top(at.y.min(w.viewport_size().height - px(344.)));
-                if let Kind::Table { widths, header, .. } = kind {
-                    return menu.children(
-                        ACTIONS
-                            .into_iter()
-                            .filter(|(a, _)| {
-                                !(*header
-                                    && matches!(a, TableAction::RemoveRow | TableAction::RowAbove)
-                                    || widths.len() == 1 && *a == TableAction::RemoveCol)
-                            })
-                            .enumerate()
-                            .map(|(i, (action, label))| {
-                                entry(i, label, false, p).on_click(cx.listener(
-                                    move |this, _, w, cx| {
-                                        let edit = this.docs[this.active].edit_table(action);
-                                        this.page.invalidate(edit);
-                                        this.changed(w, cx)
-                                    },
-                                ))
-                            }),
-                    );
-                }
-                let mut actions = vec![("复制", CopyText), ("粘贴", PasteText)];
-                if !matches!(kind, Kind::Code { .. }) {
-                    if !d.selection.range().is_empty() {
-                        actions.extend([
-                            ("加粗", BoldText),
-                            ("斜体", ItalicText),
-                            ("行内代码", InlineCode),
-                        ])
-                    }
-                    actions.extend([
-                        ("正文", Paragraph),
-                        ("引用", QuoteBlock),
-                        ("无序列表", UnorderedList),
-                        ("有序列表", OrderedList),
-                        ("任务列表", TaskList),
-                    ]);
-                }
-                menu.children(actions.into_iter().enumerate().map(|(i, (label, action))| {
-                    entry(i, label, false, p)
-                        .on_click(cx.listener(move |this, _, w, cx| this.command(action, w, cx)))
-                }))
-            }
+            Popup::Context(at) => div().absolute().child(
+                anchored()
+                    .position(at)
+                    .snap_to_window_with_margin(px(6.))
+                    .child(self.text_menu(menu.relative().w(px(256.)), p, cx)),
+            ),
             Popup::Theme => menu.left(px(45.)).bottom(px(49.)).children(
                 [
                     (Theme::System, "跟随系统"),
@@ -220,7 +331,12 @@ impl Editor {
                     .path
                     .as_ref()
                     .is_some_and(|path| self.prefs.favorites.contains(path));
-                menu.right(px(14.)).top(px(47.)).children(
+                let inset = if cfg!(windows) && !w.is_fullscreen() {
+                    CAPTION_WIDTH * 3.
+                } else {
+                    0.
+                };
+                menu.right(px(14. + inset)).top(px(47.)).children(
                     [
                         ("保存", Command::SaveFile),
                         ("另存为…", Command::SaveAs),
@@ -234,6 +350,15 @@ impl Editor {
                         ("导出 HTML…", Command::ExportHtml),
                         ("导出 PDF…", Command::ExportPdf),
                         ("打印…", Command::PrintFile),
+                        (
+                            if w.is_fullscreen() {
+                                "退出全屏"
+                            } else {
+                                "进入全屏"
+                            },
+                            Command::ToggleFullscreen,
+                        ),
+                        ("设置…", Command::OpenSettings),
                         ("关闭文档", Command::CloseFile),
                     ]
                     .into_iter()
@@ -246,70 +371,7 @@ impl Editor {
                     }),
                 )
             }
-            Popup::Options => menu
-                .left(px(12.))
-                .bottom(px(49.))
-                .w(px(190.))
-                .children(
-                    [
-                        ("显示大纲", Command::ToggleOutline, self.prefs.show_outline),
-                        (
-                            "Markdown 源码",
-                            Command::ToggleSource,
-                            self.doc().source_mode,
-                        ),
-                        ("专注模式", Command::ToggleFocus, self.zen),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, (label, action, checked))| {
-                        entry(i, label, checked, p).on_click(
-                            cx.listener(move |this, _, w, cx| this.command(action, w, cx)),
-                        )
-                    }),
-                )
-                .child(
-                    entry(3, "首存图片到 assets", self.prefs.save_images, p).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.prefs.save_images = !this.prefs.save_images;
-                            this.prefs.save();
-                            cx.notify();
-                        },
-                    )),
-                )
-                .child(
-                    entry(4, "导入 1.x 数据…", false, p)
-                        .on_click(cx.listener(|this, _, w, cx| this.import_backup(w, cx))),
-                )
-                .child(div().my(px(4.)).h(px(1.)).bg(p.border()))
-                .child(
-                    entry(5, "启动时检查更新", self.prefs.automatic, p).on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.prefs.automatic = !this.prefs.automatic;
-                            this.prefs.save();
-                            cx.notify();
-                        },
-                    )),
-                )
-                .child(
-                    entry(
-                        6,
-                        if self.updates.downloading {
-                            "正在下载并校验…"
-                        } else if self.updates.checking {
-                            "正在检查…"
-                        } else {
-                            "检查更新…"
-                        },
-                        false,
-                        p,
-                    )
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.popup = None;
-                        this.check_updates(true, w, cx);
-                        cx.notify();
-                    })),
-                ),
+            Popup::Settings(tab) => self.settings_dialog(tab, p, cx),
             Popup::Language(fence, bounds) => {
                 let y = bounds.bottom().min(w.viewport_size().height - px(236.));
                 let current = self.doc().language(fence);
@@ -466,6 +528,8 @@ impl Render for Editor {
                         this.page.style = this.prefs.typography;
                         if this.page.width != 0. {
                             this.page.invalidate(None);
+                            // Reflow around the current reading position, even if the caret is off screen.
+                            this.page.reveal = false;
                         }
                     }
                     this.page.prepare(
@@ -481,11 +545,14 @@ impl Render for Editor {
             },
             move |bounds, (), w, cx| {
                 let focus = paint.read(cx).focus.clone();
-                w.handle_input(&focus, ElementInputHandler::new(bounds, paint.clone()), cx);
+                let editing = !paint.read(cx).settings_open();
+                if editing {
+                    w.handle_input(&focus, ElementInputHandler::new(bounds, paint.clone()), cx);
+                }
                 paint.update(cx, |this, cx| {
                     this.page.paint(
                         &this.docs[this.active],
-                        focus.is_focused(w) && this.finder.is_none(),
+                        editing && focus.is_focused(w) && this.finder.is_none(),
                         w,
                         cx,
                     );
@@ -569,11 +636,12 @@ impl Render for Editor {
             .when(!self.zen, |s| {
                 s.my(px(6.))
                     .mr(px(6.))
+                    .when(!self.prefs.sidebar, |s| s.ml(px(6.)))
                     .rounded(px(11.))
                     .border_1()
                     .border_color(p.border())
             })
-            .child(self.header(p, cx))
+            .child(self.header(p, w, cx))
             .child(
                 div()
                     .flex()
@@ -587,6 +655,9 @@ impl Render for Editor {
             .when(!self.zen, |s| s.child(status));
         self.root(cx)
             .on_drop(cx.listener(|this, paths: &ExternalPaths, w, cx| {
+                if this.settings_open() {
+                    return;
+                }
                 let files = paths
                     .paths()
                     .iter()
