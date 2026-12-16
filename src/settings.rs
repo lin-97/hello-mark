@@ -143,6 +143,7 @@ impl Editor {
     }
 
     pub fn settings_dialog(&self, tab: Tab, p: Palette, cx: &mut Context<Self>) -> Div {
+        let radius = px(13.);
         let close = cx.listener(|this, _, _, cx| {
             this.popup = None;
             cx.notify();
@@ -154,6 +155,7 @@ impl Editor {
             .flex()
             .flex_col()
             .px(px(12.))
+            .rounded_l(radius)
             .bg(p.rail())
             .border_r_1()
             .border_color(p.border())
@@ -351,7 +353,7 @@ impl Editor {
                     .w(px(610.))
                     .h(px(390.))
                     .text_size(px(14.))
-                    .rounded(px(13.))
+                    .rounded(radius)
                     .overflow_hidden()
                     .bg(p.paper())
                     .shadow_lg()
