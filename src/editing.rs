@@ -376,7 +376,10 @@ impl Document {
         if self.text.byte_to_line(r.start) != self.text.byte_to_line(r.end) {
             return self.inline_rows(mark, close);
         }
-        if matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden | Kind::Rule) {
+        if matches!(
+            self.kind(row),
+            Kind::Code { .. } | Kind::Hidden | Kind::Rule
+        ) {
             return Some(row);
         }
         let raw = self.raw(row);
@@ -428,7 +431,10 @@ impl Document {
         let selection = self.selection.range();
         let row = self.row();
         if self.text.byte_to_line(selection.start) != self.text.byte_to_line(selection.end)
-            || matches!(self.kind(row), Kind::Code { .. } | Kind::Hidden | Kind::Rule)
+            || matches!(
+                self.kind(row),
+                Kind::Code { .. } | Kind::Hidden | Kind::Rule
+            )
         {
             return false;
         }

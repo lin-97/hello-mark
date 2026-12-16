@@ -10,7 +10,7 @@
 <p align="center"><a href="README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
-  <a href="#download-and-install"><strong>Download HelloMark 2.0.2</strong></a> ·
+  <a href="#download-and-install"><strong>Download HelloMark 2.0.3</strong></a> ·
   <a href="#hellomark-2x">What’s new in 2.x</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#upgrade-from-1x">Upgrade from 1.x</a> ·
@@ -71,7 +71,7 @@ The two versions use different timing endpoints and table editors. These measure
 Drag a Markdown file into the window and click anywhere in the formatted text to edit it. Press `⌘/` or `Ctrl+/` to check the source. Both views share the same undo history.
 
 - Select text and use the floating toolbar or right-click menu to format it or edit a link. To hide the toolbar, go to **Settings → Editing and Files**.
-- Body text defaults to 15 px with 1.6 line spacing. Set the font, size, line height, paragraph spacing and width in **Settings → Typography**. Under **Code Blocks**, adjust code size, show or hide line numbers, or keep code blocks dark even when the editor is light. Syntax highlighting supports Java, SQL, JavaScript, TypeScript, Python, Rust and JSON.
+- Body text defaults to 15 px with 1.6 line spacing. Set the font, size, line height, paragraph spacing and width in **Settings → Typography**. Under **Code Blocks**, adjust font size and line height, show or hide line numbers, or keep code blocks dark even when the editor is light. Syntax highlighting supports Java, SQL, JavaScript, TypeScript, Python, Rust and JSON.
 - Type directly in a **table** and move between cells with `Tab`. Paste rows from a spreadsheet to expand the table. Click inside a **code block** to show separate copy and language controls in its lower right corner.
 - **Paste a screenshot** into a new document. On first save, HelloMark puts images in an adjacent `assets/` folder by default and links them with relative paths. To create a link, select text and paste a URL.
 - HelloMark requests remote images from their hosts as you scroll. To disable this, turn off **Load remote images** in **Settings → Editing & Files**.
@@ -125,13 +125,13 @@ Packaging requires Python 3.10+ and writes to `release/`. On Windows, add NSIS�
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-2.0.2-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.2/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-linux-x64.tar.gz
