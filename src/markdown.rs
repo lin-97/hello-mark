@@ -689,9 +689,7 @@ mod tests {
     #[test]
     fn html_img_tags_become_pictures() {
         let url = "https://www.runoob.com/wp-content/uploads/2013/12/249d73d5-5b6e-4530-9245-211959e6aeef.webp";
-        let raw = format!(
-            r#"<img src="{url}" alt="Java / JDK / JRE / JVM 关系示意" width="544">"#
-        );
+        let raw = format!(r#"<img src="{url}" alt="Java / JDK / JRE / JVM 关系示意" width="544">"#);
         let cell = Kind::Text.cells(&raw).remove(0);
         assert_eq!(cell.images.len(), 1);
         assert_eq!(cell.images[0].1, url);

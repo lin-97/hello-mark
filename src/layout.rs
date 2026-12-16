@@ -174,6 +174,14 @@ impl Glyphs {
         let v = match self.line.closest_index_for_position(p, px(lh)) {
             Err(edge) | Ok(edge) => edge,
         };
+        // GPUI maps the last glyph to EOF starting at its leading edge.
+        // Split it before interpreting a trailing code pad as an outside click.
+        if v == self.cell.text.len()
+            && let Some((start, _)) = self.cell.text.grapheme_indices(true).next_back()
+            && p.x < (self.position(start, lh).x + self.position(v, lh).x) / 2.
+        {
+            return self.cell.source(start);
+        }
         for span in &self.cell.spans {
             if span.face.code {
                 if v + CODE_PAD.len() == span.visible.start {
@@ -183,14 +191,6 @@ impl Glyphs {
                     return span.after;
                 }
             }
-        }
-        // GPUI maps the entire final glyph to EOF once the pointer passes
-        // its leading edge. Compare the actual last grapheme's two carets.
-        if v == self.cell.text.len()
-            && let Some((start, _)) = self.cell.text.grapheme_indices(true).next_back()
-            && p.x < (self.position(start, lh).x + self.position(v, lh).x) / 2.
-        {
-            return self.cell.source(start);
         }
         self.cell.source(v)
     }
@@ -795,10 +795,7 @@ impl Page {
             match doc.kind(i) {
                 Kind::Hidden => continue,
                 Kind::Rule if !doc.source_mode => {
-                    window.paint_quad(fill(
-                        rect(x, y + (r.height / 2.).round(), w, 1.),
-                        p.grid(),
-                    ));
+                    window.paint_quad(fill(rect(x, y + (r.height / 2.).round(), w, 1.), p.grid()));
                     continue;
                 }
                 Kind::Table { header, .. } => {

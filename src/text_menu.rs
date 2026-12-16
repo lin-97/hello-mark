@@ -68,7 +68,10 @@ impl Editor {
         if !self.prefs.selection_toolbar
             || d.source_mode
             || range.is_empty()
-            || matches!(d.kind(d.row()), Kind::Code { .. } | Kind::Hidden | Kind::Rule)
+            || matches!(
+                d.kind(d.row()),
+                Kind::Code { .. } | Kind::Hidden | Kind::Rule
+            )
         {
             return;
         }
