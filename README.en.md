@@ -10,7 +10,7 @@
 <p align="center"><a href="README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <strong>English</strong> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
-  <a href="#download-and-install"><strong>Download HelloMark 2.0.0</strong></a> ·
+  <a href="#download-and-install"><strong>Download HelloMark 2.0.1</strong></a> ·
   <a href="#hellomark-2x">What’s new in 2.x</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#upgrade-from-1x">Upgrade from 1.x</a> ·
@@ -70,6 +70,7 @@ The two versions use different timing endpoints and table editors. These measure
 
 Drag a Markdown file into the window and click anywhere in the formatted text to edit it. Press `⌘/` or `Ctrl+/` to check the source. Both views share the same undo history.
 
+- Right-click a selection to apply bold, italics, or inline code. Open **Settings → Typography** to adjust the font size, line height, and text width with a live preview.
 - Type directly in a **table** and move between cells with `Tab`. Paste rows from a spreadsheet to expand the table. Click inside a **code block** to reveal the language menu, where you can change syntax highlighting or copy the code.
 - **Paste a screenshot** into a new document. On first save, HelloMark puts images in an adjacent `assets/` folder by default and links them with relative paths. To create a link, select text and paste a URL.
 - Jump to a heading from the **outline**. Right-click in the file tree to create, rename or move files.
@@ -90,6 +91,8 @@ If another app changes a file, HelloMark reloads it when you have no unsaved edi
 | Search a folder | `⌘⇧F` | `Ctrl+Shift+F` |
 | Toggle source view | `⌘/` | `Ctrl+/` |
 | Toggle focus mode | `⌘⇧Enter` | `Ctrl+Shift+Enter` |
+| Toggle full screen | `F11` | `F11` |
+| Open settings | `⌘,` | `Ctrl+,` |
 | Cycle through light, dark and system themes | `⌘⇧T` | `Ctrl+Shift+T` |
 | Insert a table | `⌘⌥T` | `Ctrl+Alt+T` |
 | Insert a code block | `⌘⌥C` | `Ctrl+Alt+C` |
@@ -119,13 +122,13 @@ Packaging requires Python 3.10+ and writes to `release/`. On Windows, add NSIS�
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-linux-x64.tar.gz

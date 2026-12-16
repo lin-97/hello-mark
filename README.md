@@ -10,7 +10,7 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
-  <a href="#下载与安装"><strong>下载 2.0.0</strong></a> ·
+  <a href="#下载与安装"><strong>下载 2.0.1</strong></a> ·
   <a href="#hellomark-2x">2.x 特点</a> ·
   <a href="#性能实测">性能实测</a> ·
   <a href="#从-1x-升级">从 1.x 升级</a> ·
@@ -70,6 +70,7 @@ HelloMark 从 1.x 的 Tauri 和 CodeMirror 6 迁移到 **Rust 和 GPUI Kit**，�
 
 把 Markdown 文件拖进窗口，直接在排版后的正文里编辑。按 `⌘/` 或 `Ctrl+/` 切换到源码，两种视图共用撤销历史。
 
+- 选中文字后右键，可加粗、设为斜体或行内代码。打开**设置 → 排版**，实时调整正文字号、行高和正文宽度。
 - 在**表格**里直接输入，按 `Tab` 换格。从电子表格粘贴多行数据时，表格会自动扩展。点进**代码块**，再点右上角的语言名称，可切换高亮语言或复制代码。
 - 直接**粘贴截图**。首次保存新文档时，HelloMark 默认将图片放在文档旁的 `assets/` 目录，用相对路径引用。选中文字后粘贴网址即可创建链接。
 - 用**大纲**跳转到标题。在文件栏右键可新建、重命名或移动文件。
@@ -90,6 +91,8 @@ HelloMark 从 1.x 的 Tauri 和 CodeMirror 6 迁移到 **Rust 和 GPUI Kit**，�
 | 搜索文件夹 | `⌘⇧F` | `Ctrl+Shift+F` |
 | 切换源码 | `⌘/` | `Ctrl+/` |
 | 进入或退出专注模式 | `⌘⇧Enter` | `Ctrl+Shift+Enter` |
+| 切换全屏 | `F11` | `F11` |
+| 打开设置 | `⌘,` | `Ctrl+,` |
 | 切换浅色、深色和跟随系统 | `⌘⇧T` | `Ctrl+Shift+T` |
 | 插入表格 | `⌘⌥T` | `Ctrl+Alt+T` |
 | 插入代码块 | `⌘⌥C` | `Ctrl+Alt+C` |
@@ -119,13 +122,13 @@ python3 scripts/package.py
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-2.0.0-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.0/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-2.0.1-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.1/HelloMark-Export-1x-linux-x64.tar.gz
