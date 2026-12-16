@@ -60,6 +60,87 @@ fn load(view: &Entity<Editor>, w: &mut Window, cx: &mut App, raw: &str) {
     draw(w, cx);
 }
 
+fn right_click(w: &mut Window, cx: &mut App, at: Point<Pixels>) {
+    for event in [
+        PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Right,
+            position: at,
+            click_count: 1,
+            ..Default::default()
+        }),
+        PlatformInput::MouseUp(MouseUpEvent {
+            button: MouseButton::Right,
+            position: at,
+            click_count: 1,
+            ..Default::default()
+        }),
+    ] {
+        w.dispatch_event(event, cx);
+    }
+}
+
+fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
+    load(view, w, cx, "Hello world");
+    view.update(cx, |e, cx| e.command(Command::Quick, w, cx));
+    draw(w, cx);
+    let edge = point(w.viewport_size().width / 2. + px(238.), px(155.));
+    mouse(w, cx, edge, edge);
+    draw(w, cx);
+    assert!(
+        view.read(cx).finder.is_none(),
+        "short quick-open result must fill the row"
+    );
+
+    let at = caret(view, cx, 8);
+    mouse(w, cx, caret(view, cx, 6), caret(view, cx, 11));
+    draw(w, cx);
+    right_click(w, cx, at);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().copy(), "world");
+    let bold = at + point(px(35.), px(60.));
+    mouse(w, cx, bold, bold);
+    draw(w, cx);
+    assert_eq!(view.read(cx).doc().raw(0), "Hello **world**");
+    view.update(cx, |e, cx| {
+        e.command(Command::UndoEdit, w, cx);
+        e.command(Command::ToggleSidebar, w, cx);
+    });
+    draw(w, cx);
+    assert_eq!(view.read(cx).page.bounds.left(), px(7.));
+    view.update(cx, |e, cx| e.command(Command::OpenSettings, w, cx));
+    draw(w, cx);
+    let center = point(w.viewport_size().width / 2., w.viewport_size().height / 2.);
+    for y in [-103., -55., -7.] {
+        let plus = center + point(px(265.), px(y));
+        mouse(w, cx, plus, plus);
+        draw(w, cx);
+    }
+    let style = view.read(cx).page.style;
+    assert_eq!((style.size, style.leading, style.width), (18., 1.8, 800.));
+    let reset = center + point(px(210.), px(-161.));
+    mouse(w, cx, reset, reset);
+    draw(w, cx);
+    assert!(view.read(cx).page.style == workspace::Typography::default());
+    let appearance = center + point(px(-234.), px(-70.));
+    mouse(w, cx, appearance, appearance);
+    draw(w, cx);
+    assert!(matches!(
+        view.read(cx).popup,
+        Some(Popup::Settings(settings::Tab::Appearance))
+    ));
+    view.update(cx, |e, cx| {
+        e.command(Command::EraseLeft, w, cx);
+        assert_eq!(e.doc().raw(0), "Hello world");
+        e.command(Command::EscapeMenu, w, cx);
+        assert!(!e.settings_open());
+        e.command(Command::ToggleSidebar, w, cx);
+    });
+    draw(w, cx);
+    println!(
+        "PASS full-width quick open, text context formatting, sidebar inset and settings dialog"
+    );
+}
+
 pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     // This synchronous interaction suite occupies the UI thread. Compile on
     // demand here so all timed edits use colored code. Opening tests below
@@ -68,6 +149,7 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
     let fixture = |name: &str| fs::read_to_string(root.join(format!("{name}.md"))).unwrap();
     println!("GPUI {:?} @{}x", w.viewport_size(), w.scale_factor());
     assert!(view.read(cx).focus.is_focused(w));
+    check_editor_controls(&view, w, cx);
     let long = format!("{}{}", "上一行\n".repeat(80), "中文换行 ".repeat(30));
     for initial in ["", "中文👩‍💻", "| 列 |\n|---|\n| **测试** |", &long] {
         load(&view, w, cx, initial);
@@ -102,7 +184,12 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
         e.replace_text_in_range(None, "你好 Hello", w, cx)
     });
     draw(w, cx);
-    let find = point(w.viewport_size().width - px(131.), px(30.));
+    let find_offset = if cfg!(windows) {
+        121. + 3. * ui::CAPTION_WIDTH
+    } else {
+        131.
+    };
+    let find = point(w.viewport_size().width - px(find_offset), px(30.));
     mouse(w, cx, find, find);
     draw(w, cx);
     assert!(view.read(cx).finder.is_some(), "find toolbar");
@@ -226,22 +313,7 @@ pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
         points.push(at);
     }
     let at = points[0];
-    for event in [
-        PlatformInput::MouseDown(MouseDownEvent {
-            button: MouseButton::Right,
-            position: at,
-            click_count: 1,
-            ..Default::default()
-        }),
-        PlatformInput::MouseUp(MouseUpEvent {
-            button: MouseButton::Right,
-            position: at,
-            click_count: 1,
-            ..Default::default()
-        }),
-    ] {
-        w.dispatch_event(event, cx);
-    }
+    right_click(w, cx, at);
     draw(w, cx);
     assert!(matches!(view.read(cx).popup, Some(Popup::Context(_))));
     let center = point(at.x + px(50.), at.y + px(6. + 7. * 30. + 15.));

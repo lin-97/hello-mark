@@ -347,9 +347,8 @@ impl Editor {
                     .h(px(49.))
                     .flex_none()
                     .child(
-                        button("settings-2", p).on_click(cx.listener(|this, _, _, cx| {
-                            this.popup = Some(Popup::Options);
-                            cx.notify()
+                        button("settings-2", p).on_click(cx.listener(|this, _, w, cx| {
+                            this.command(Command::OpenSettings, w, cx);
                         })),
                     )
                     .when_some(self.updates.version(), |s, version| {
@@ -370,14 +369,14 @@ impl Editor {
             )
     }
 
-    pub fn header(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+    pub fn header(&self, p: Palette, w: &Window, cx: &mut Context<Self>) -> Div {
         let d = self.doc();
         let ws = &self.workspace;
         let parent = d.path.as_ref().and_then(|path| path.parent()).map(name);
         let action = |image, cmd| {
             button(image, p).on_click(cx.listener(move |this, _, w, cx| this.command(cmd, w, cx)))
         };
-        let left = if self.zen || !self.prefs.sidebar {
+        let left = if cfg!(target_os = "macos") && (self.zen || !self.prefs.sidebar) {
             96.
         } else {
             13.
@@ -385,7 +384,7 @@ impl Editor {
         dragbar()
             .h(px(47.))
             .pl(px(left))
-            .pr(px(13.))
+            .pr(px(if cfg!(windows) { 0. } else { 13. }))
             .gap(px(4.))
             .when(!self.zen, |s| {
                 s.border_b_1()
@@ -435,6 +434,7 @@ impl Editor {
                 s.child(
                     div()
                         .id("external-file")
+                        .occlude()
                         .role(Role::Button)
                         .aria_label(label)
                         .flex_none()
@@ -465,6 +465,9 @@ impl Editor {
                             cx.notify()
                         })),
                     )
+            })
+            .when(cfg!(windows) && !w.is_fullscreen(), |s| {
+                s.child(crate::ui::window_buttons(w.is_maximized(), p))
             })
     }
 
@@ -535,6 +538,7 @@ impl Editor {
                         }
                         div()
                             .id(("result", i))
+                            .w_full()
                             .h(px(36.))
                             .px(px(12.))
                             .flex()
@@ -546,6 +550,7 @@ impl Editor {
                             .child(
                                 div()
                                     .flex_1()
+                                    .min_w_0()
                                     .mr(px(12.))
                                     .truncate()
                                     .text_size(px(14.))
@@ -553,6 +558,7 @@ impl Editor {
                             )
                             .child(
                                 div()
+                                    .flex_none()
                                     .max_w(px(170.))
                                     .truncate()
                                     .text_size(px(12.))
