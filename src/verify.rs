@@ -239,7 +239,55 @@ fn check_editor_controls(view: &Entity<Editor>, w: &mut Window, cx: &mut App) {
     );
 }
 
+fn check_update_dialog(view: Entity<Editor>, expected: String, w: &mut Window, cx: &mut App) {
+    use updates::Updates;
+    view.update(cx, |e, cx| e.command(Command::OpenSettings, w, cx));
+    draw(w, cx);
+    let center = point(w.viewport_size().width / 2., w.viewport_size().height / 2.);
+    for offset in [point(px(-234.), px(12.)), point(px(245.), px(-132.))] {
+        mouse(w, cx, center + offset, center + offset);
+        draw(w, cx);
+        assert!(matches!(
+            view.read(cx).popup,
+            Some(Popup::Settings(settings::Tab::Updates))
+        ));
+    }
+    assert!(matches!(view.read(cx).updates, Updates::Checking));
+    let (tx, rx) = async_channel::bounded(1);
+    let observer = cx.observe(&view, move |editor, cx| {
+        if !matches!(editor.read(cx).updates, Updates::Checking) {
+            let _ = tx.try_send(());
+        }
+    });
+    w.spawn(cx, async move |cx| {
+        rx.recv().await.unwrap();
+        drop(observer);
+        cx.update(|w, cx| {
+            draw(w, cx);
+            let e = view.read(cx);
+            assert!(matches!(
+                e.popup,
+                Some(Popup::Settings(settings::Tab::Updates))
+            ));
+            let result = match &e.updates {
+                Updates::Current => "current",
+                Updates::Available(_) => "available",
+                Updates::Failed(_) => "failed",
+                _ => panic!("missing update result"),
+            };
+            assert_eq!(result, expected);
+            println!("PASS update dialog stayed open through checking and {result}");
+            cx.quit();
+        })
+        .unwrap();
+    })
+    .detach();
+}
+
 pub fn run(root: &Path, view: Entity<Editor>, w: &mut Window, cx: &mut App) {
+    if let Ok(expected) = std::env::var("HELLOMARK_VERIFY_UPDATE") {
+        return check_update_dialog(view, expected, w, cx);
+    }
     // This synchronous interaction suite occupies the UI thread. Compile on
     // demand here so all timed edits use colored code. Opening tests below
     // exercise the real background task and its first redraw.
