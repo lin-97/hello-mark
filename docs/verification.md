@@ -1,4 +1,4 @@
-# HelloMark 2.0.3
+# HelloMark 2.0.4
 
 Rust + GPUI Kit 桌面编辑器，下文保留各版本的原始性能记录。启动时优先恢复草稿，无草稿时打开空白文档。默认显示文件栏和大纲。左下角可打开设置和切换主题。
 
@@ -51,12 +51,14 @@ done
 
 ## 正式版更新
 
-在设置中手动检查，或开启「启动时检查更新」。新安装默认关闭自动检查。后台检查失败不会打断输入。检查只读取项目的公开发布元数据、正式版清单和签名，不发送文档或本机路径。
+在设置中手动检查，或开启「启动时检查更新」。新安装默认关闭自动检查。点击「检查更新」后设置窗口应始终保留在「更新」页，显示检查进度和结果。有新版本时点「查看更新」确认下载。失败时可重新检查或查看发布页。后台检查不会打断输入，也不会重新打开已关闭的设置窗口。
 
-1. 从 GitHub Releases 中选择当前平台可用的更高 2.x 版本，跳过草稿、预发布版及缺少安装包、清单或签名的版本。用 `assets/updates.pub` 验证 `hellomark.json.sig`，核对清单内的通道、版本和平台文件名后才显示蓝色箭头。
+1. 直接读取 GitHub Releases 的 `releases/latest/download/hellomark.json` 及其 `.sig` 签名，不依赖匿名 REST API 额度，不发送文档或本机路径。用 `assets/updates.pub` 验签后，只为同一主版本下更高的正式版提示更新。清单必须包含匹配当前平台的安装包。发布时须将正式版设为 Latest。
 2. 点击箭头可查看发布说明或下载。下载时可继续写作。应用在系统下载目录中分块写入临时文件，实际长度和 SHA-256 都与签名清单一致才保留安装包。下载失败或校验不通过时不会打开它。
 3. 保存全部文档后可以选择「退出并打开安装包」，按系统提示完成安装。仍有改动或正在保存时只提供文件位置。Mac 用 DMG，Windows 用当前用户安装程序，Linux 的 `/usr/bin` 安装使用 DEB，其他 Linux 安装使用 AppImage。AppImage 需退出后手动替换，建议保留旧文件以便回退。
 4. 正式版使用 `app.hellomd.desktop`。2.x 使用签名清单 `hellomark.json`。为避免 1.x 用户跳过备份，保留 v1.6.1 的 `latest.json` 和原有签名下载地址。回退前先将新内容另存为副本，再换回原来的应用。
+
+运行 `cargo test --release --locked --features verify github_release_channel -- --ignored --nocapture` 可直接验证线上签名清单。原生 `interactions` 测试可附加 `HELLOMARK_VERIFY_UPDATE=current` 单独验证点击和结果页，已发布更高版本时用 `available`，断网时用 `failed`。这三种情况下「更新」页都应保持打开。
 
 与 Cargo 版本一致的 `v2.*` 标签触发清单签名和正式发布草稿。签名步骤使用仓库已有的 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`，并用内置公钥复核。PR、普通分支和手动构建均不调用签名密钥。更新清单签名与系统发布者认证分开，macOS 包仍为本地签名，未经 Apple 公证。
 

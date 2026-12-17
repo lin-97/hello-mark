@@ -355,14 +355,17 @@ impl Editor {
                         })),
                     )
                     .when_some(self.updates.version(), |s, version| {
-                        if self.updates.downloading {
+                        if matches!(self.updates, crate::updates::Updates::Downloading(_)) {
                             return s.child(caption("正在下载…", p).px(px(6.)));
                         }
                         let hint = format!("更新到 HelloMark {version}");
                         s.child(
                             button("circle-arrow-up", p)
                                 .tooltip(move |_, cx| cx.new(|_| Tip(hint.clone(), p)).into())
-                                .on_click(cx.listener(|this, _, w, cx| this.view_update(w, cx))),
+                                .on_click(cx.listener(|this, _, w, cx| {
+                                    this.popup = None;
+                                    this.view_update(w, cx)
+                                })),
                         )
                     })
                     .child(button(theme, p).on_click(cx.listener(|this, _, _, cx| {

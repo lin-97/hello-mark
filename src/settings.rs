@@ -2,6 +2,7 @@ use crate::{
     Command, Editor, Popup, Theme,
     layout::Palette,
     ui::icon,
+    updates::{PAGE, Updates},
     workspace::{BodyFont, Typography},
 };
 use gpui::{prelude::*, *};
@@ -288,6 +289,66 @@ impl Editor {
         matches!(self.popup, Some(Popup::Settings(_)))
     }
 
+    fn updates_panel(&self, p: Palette, cx: &mut Context<Self>) -> Div {
+        let label = match self.updates {
+            Updates::Downloading(_) => "正在下载并校验…",
+            Updates::Checking => "正在检查…",
+            Updates::Failed(_) => "重新检查",
+            _ => "检查更新",
+        };
+        let busy = matches!(self.updates, Updates::Checking | Updates::Downloading(_));
+        let check = action(label, p)
+            .bg(p.rail())
+            .child(label)
+            .when(busy, |s| s.cursor_default().text_color(p.muted()))
+            .when(!busy, |s| {
+                s.on_click(cx.listener(|this, _, w, cx| this.check_updates(w, cx)))
+            });
+        let panel = div()
+            .child(row(concat!("HelloMark ", env!("CARGO_PKG_VERSION"))).child(check))
+            .child(
+                toggle("启动时检查更新", self.prefs.automatic, p).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.prefs.automatic = !this.prefs.automatic;
+                        this.prefs.save();
+                        cx.notify();
+                    },
+                )),
+            );
+        let status = div()
+            .mt(px(12.))
+            .border_t_1()
+            .border_color(p.border())
+            .h(px(56.))
+            .flex()
+            .items_center()
+            .justify_between()
+            .text_size(px(13.))
+            .text_color(p.muted());
+        match &self.updates {
+            Updates::Current => panel.child(status.child("当前版本暂无可用更新")),
+            Updates::Available(update) => panel.child(
+                status
+                    .child(format!("发现新版本 {}", update.version))
+                    .child(
+                        action("查看更新", p)
+                            .text_color(p.pair(0x246bc5, 0x79b8ff))
+                            .child("查看更新")
+                            .on_click(cx.listener(|this, _, w, cx| this.view_update(w, cx))),
+                    ),
+            ),
+            Updates::Failed(message) => panel.child(
+                status.child(*message).child(
+                    action("查看发布页", p)
+                        .text_color(p.ink())
+                        .child("查看发布页")
+                        .on_click(|_, _, cx| cx.open_url(PAGE)),
+                ),
+            ),
+            _ => panel,
+        }
+    }
+
     pub fn settings_dialog(&self, tab: Tab, p: Palette, cx: &mut Context<Self>) -> Div {
         let radius = px(13.);
         let close = cx.listener(|this, _, _, cx| {
@@ -388,121 +449,92 @@ impl Editor {
                 this.popup = Some(Popup::Settings(tab));
             }))
         };
-        let content =
-            match tab {
-                Tab::Typography => typography_panel(self.prefs.typography, p, cx),
-                Tab::Code => code_panel(self.prefs.typography, p, cx),
-                Tab::Appearance => div()
-                    .child(
-                        row("主题").child(
-                            div()
-                                .flex()
-                                .bg(p.rail())
-                                .rounded(px(7.))
-                                .p(px(2.))
-                                .children(
-                                    [
-                                        (Theme::Light, "浅色"),
-                                        (Theme::Dark, "深色"),
-                                        (Theme::System, "跟随系统"),
-                                    ]
-                                    .map(|(theme, name)| {
-                                        action(name, p)
-                                            .child(name)
-                                            .when(theme == self.prefs.theme, |s| {
-                                                s.bg(p.active()).hover(move |s| s.bg(p.active()))
-                                            })
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.prefs.theme = theme;
-                                                this.prefs.save();
-                                                cx.notify();
-                                            }))
-                                    }),
-                                ),
-                        ),
-                    )
-                    .child(view_toggle(
-                        "显示文件栏",
-                        self.prefs.sidebar,
-                        Command::ToggleSidebar,
-                    ))
-                    .child(view_toggle(
-                        "显示文档大纲",
-                        self.prefs.show_outline,
-                        Command::ToggleOutline,
-                    ))
-                    .child(view_toggle("专注模式", self.zen, Command::ToggleFocus)),
-                Tab::Files => div()
-                    .child(
-                        toggle("选中文字时显示工具栏", self.prefs.selection_toolbar, p).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.prefs.selection_toolbar = !this.prefs.selection_toolbar;
-                                this.prefs.save();
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(view_toggle(
-                        "Markdown 源码",
-                        self.doc().source_mode,
-                        Command::ToggleSource,
-                    ))
-                    .child(
-                        toggle("首次保存时将图片存入 assets", self.prefs.save_images, p).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.prefs.save_images = !this.prefs.save_images;
-                                this.prefs.save();
-                                cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(
-                        toggle("加载网络图片", self.prefs.network_images, p).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.prefs.network_images = !this.prefs.network_images;
-                                this.prefs.save();
-                                cx.notify();
-                            },
-                        )),
-                    )
-                    .child(
-                        row("迁移旧版草稿与偏好").child(
-                            action("导入 1.x 数据", p)
-                                .bg(p.rail())
-                                .child("导入 1.x 数据…")
-                                .on_click(cx.listener(|this, _, w, cx| this.import_backup(w, cx))),
-                        ),
-                    ),
-                Tab::Updates => {
-                    let label = if self.updates.downloading {
-                        "正在下载并校验…"
-                    } else if self.updates.checking {
-                        "正在检查…"
-                    } else {
-                        "检查更新"
-                    };
-                    div()
-                        .child(
-                            row(concat!("HelloMark ", env!("CARGO_PKG_VERSION"))).child(
-                                action(label, p)
-                                    .bg(p.rail())
-                                    .child(label)
-                                    .on_click(cx.listener(|this, _, w, cx| {
-                                        this.popup = None;
-                                        this.check_updates(true, w, cx);
-                                        cx.notify();
-                                    })),
+        let content = match tab {
+            Tab::Typography => typography_panel(self.prefs.typography, p, cx),
+            Tab::Code => code_panel(self.prefs.typography, p, cx),
+            Tab::Appearance => div()
+                .child(
+                    row("主题").child(
+                        div()
+                            .flex()
+                            .bg(p.rail())
+                            .rounded(px(7.))
+                            .p(px(2.))
+                            .children(
+                                [
+                                    (Theme::Light, "浅色"),
+                                    (Theme::Dark, "深色"),
+                                    (Theme::System, "跟随系统"),
+                                ]
+                                .map(|(theme, name)| {
+                                    action(name, p)
+                                        .child(name)
+                                        .when(theme == self.prefs.theme, |s| {
+                                            s.bg(p.active()).hover(move |s| s.bg(p.active()))
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.prefs.theme = theme;
+                                            this.prefs.save();
+                                            cx.notify();
+                                        }))
+                                }),
                             ),
-                        )
-                        .child(toggle("启动时检查更新", self.prefs.automatic, p).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.prefs.automatic = !this.prefs.automatic;
-                                this.prefs.save();
-                                cx.notify();
-                            }),
-                        ))
-                }
-            };
+                    ),
+                )
+                .child(view_toggle(
+                    "显示文件栏",
+                    self.prefs.sidebar,
+                    Command::ToggleSidebar,
+                ))
+                .child(view_toggle(
+                    "显示文档大纲",
+                    self.prefs.show_outline,
+                    Command::ToggleOutline,
+                ))
+                .child(view_toggle("专注模式", self.zen, Command::ToggleFocus)),
+            Tab::Files => div()
+                .child(
+                    toggle("选中文字时显示工具栏", self.prefs.selection_toolbar, p).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.prefs.selection_toolbar = !this.prefs.selection_toolbar;
+                            this.prefs.save();
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(view_toggle(
+                    "Markdown 源码",
+                    self.doc().source_mode,
+                    Command::ToggleSource,
+                ))
+                .child(
+                    toggle("首次保存时将图片存入 assets", self.prefs.save_images, p).on_click(
+                        cx.listener(|this, _, _, cx| {
+                            this.prefs.save_images = !this.prefs.save_images;
+                            this.prefs.save();
+                            cx.notify();
+                        }),
+                    ),
+                )
+                .child(
+                    toggle("加载网络图片", self.prefs.network_images, p).on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.prefs.network_images = !this.prefs.network_images;
+                            this.prefs.save();
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    row("迁移旧版草稿与偏好").child(
+                        action("导入 1.x 数据", p)
+                            .bg(p.rail())
+                            .child("导入 1.x 数据…")
+                            .on_click(cx.listener(|this, _, w, cx| this.import_backup(w, cx))),
+                    ),
+                ),
+            Tab::Updates => self.updates_panel(p, cx),
+        };
         div()
             .absolute()
             .inset_0()

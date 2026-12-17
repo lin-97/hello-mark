@@ -983,7 +983,7 @@ fn main() {
                 {
                     let handle = view.clone();
                     w.on_next_frame(move |w, cx| {
-                        handle.update(cx, |editor, cx| editor.check_updates(false, w, cx));
+                        handle.update(cx, |editor, cx| editor.check_updates(w, cx));
                     });
                 }
                 w.on_window_should_close(cx, move |window, cx| {
