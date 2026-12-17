@@ -10,7 +10,7 @@
 <p align="center"><a href="README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <strong>日本語</strong></p>
 
 <p align="center">
-  <a href="#ダウンロードとインストール"><strong>2.0.3 をダウンロード</strong></a> ·
+  <a href="#ダウンロードとインストール"><strong>2.0.4 をダウンロード</strong></a> ·
   <a href="#hellomark-2x">2.x の特徴</a> ·
   <a href="#性能測定">性能測定</a> ·
   <a href="#1x-からの移行">1.x からの移行</a> ·
@@ -65,6 +65,8 @@ Apple M5（16 GiB、macOS 27.0.1）で 2.0.0 が文書を開くのにかかっ�
 | Linux · x64 | [DEB][deb] · [AppImage][appimage] · [tar.gz][tar] | glibc 2.39 以上とグラフィカルなデスクトップ環境が必要です。 |
 
 [最新版と SHA-256 チェックサム][releases] · 左下の設定から手動で更新を確認できます。起動時の自動チェックも選べます。2.x の更新時には、更新マニフェストの署名とインストーラーの SHA-256 を検証します。
+
+2.0.0～2.0.3 で更新の確認に失敗し続ける場合は、文書を保存し、上の表から 2.0.4 を手動でインストールしてください。新版では GitHub から署名付きマニフェストを直接取得し、「設定 → 更新」に進捗と結果を表示します。
 
 ## 表示された文書をそのまま編集
 
@@ -125,13 +127,13 @@ python3 scripts/package.py
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-Export-1x-linux-x64.tar.gz

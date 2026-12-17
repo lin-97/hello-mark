@@ -10,7 +10,7 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.en.md">English</a> · <a href="README.ja.md">日本語</a></p>
 
 <p align="center">
-  <a href="#下载与安装"><strong>下载 2.0.3</strong></a> ·
+  <a href="#下载与安装"><strong>下载 2.0.4</strong></a> ·
   <a href="#hellomark-2x">2.x 特点</a> ·
   <a href="#性能实测">性能实测</a> ·
   <a href="#从-1x-升级">从 1.x 升级</a> ·
@@ -65,6 +65,8 @@ HelloMark 从 1.x 的 Tauri 和 CodeMirror 6 迁移到 **Rust 和 GPUI Kit**，�
 | Linux · x64 | [DEB][deb] · [AppImage][appimage] · [tar.gz][tar] | 需要 glibc 2.39 或更高版本及图形桌面。 |
 
 [最新版本与 SHA-256 校验文件][releases] · 在左下角的设置中可手动检查更新，或开启「启动时检查更新」。HelloMark 会验证 2.x 更新清单的签名和安装包的 SHA-256。
+
+如果 2.0.0 至 2.0.3 一直检查失败，请先保存文档，再从上表手动安装 2.0.4。新版直接读取 GitHub 的签名清单，检查进度和结果都显示在「设置 → 更新」中。
 
 ## 在同一页里写作
 
@@ -125,13 +127,13 @@ python3 scripts/package.py
 [MIT](LICENSE) · [Lucide](LICENSE-LUCIDE)
 
 [releases]: https://github.com/lin-97/hello-mark/releases/latest
-[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.dmg
-[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-macos-arm64.zip
-[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.exe
-[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-windows-x64.zip
-[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.deb
-[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.AppImage
-[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-2.0.3-linux-x64.tar.gz
-[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-macos-arm64.zip
-[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-windows-x64.zip
-[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.3/HelloMark-Export-1x-linux-x64.tar.gz
+[dmg]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-macos-arm64.dmg
+[mac-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-macos-arm64.zip
+[exe]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-windows-x64.exe
+[win-zip]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-windows-x64.zip
+[deb]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-linux-x64.deb
+[appimage]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-linux-x64.AppImage
+[tar]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-2.0.4-linux-x64.tar.gz
+[export-mac]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-Export-1x-macos-arm64.zip
+[export-win]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-Export-1x-windows-x64.zip
+[export-linux]: https://github.com/lin-97/hello-mark/releases/download/v2.0.4/HelloMark-Export-1x-linux-x64.tar.gz

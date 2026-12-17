@@ -14,32 +14,20 @@ use std::{
 };
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
-const PAGE: &str = "https://github.com/lin-97/hello-mark/releases";
-const RELEASES: &str = "https://api.github.com/repos/lin-97/hello-mark/releases";
+pub const PAGE: &str = "https://github.com/lin-97/hello-mark/releases";
 
 const MANIFEST: &str = "hellomark.json";
 const PUBLIC_KEY: &str = include_str!("../assets/updates.pub");
 
 #[derive(Default)]
-pub struct Updates {
-    pub checking: bool,
-    pub downloading: bool,
-    available: Option<Update>,
-}
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    draft: bool,
-    prerelease: bool,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    state: String,
-    size: u64,
+pub enum Updates {
+    #[default]
+    Idle,
+    Checking,
+    Current,
+    Available(Update),
+    Downloading(Version),
+    Failed(&'static str),
 }
 
 #[derive(Deserialize)]
@@ -56,8 +44,8 @@ struct Package {
 }
 
 #[derive(Clone, Debug)]
-struct Update {
-    version: Version,
+pub struct Update {
+    pub version: Version,
     name: String,
     package: Package,
 }
@@ -80,86 +68,58 @@ fn package(version: &Version, os: &str, arch: &str, ext: &str) -> String {
     format!("HelloMark-{version}-{os}-{arch}.{ext}")
 }
 
-fn latest(releases: Vec<Release>, os: &str, arch: &str, ext: &str) -> Option<Version> {
-    let current = Version::parse(CURRENT).unwrap();
-    releases
-        .into_iter()
-        .filter_map(|release| {
-            let version = Version::parse(release.tag_name.strip_prefix('v')?).ok()?;
-            if release.draft
-                || release.prerelease
-                || !version.pre.is_empty()
-                || version.major != current.major
-                || !version.cmp_precedence(&current).is_gt()
-            {
-                return None;
-            }
-            let file = package(&version, os, arch, ext);
-            let uploaded = |name: &str| {
-                release
-                    .assets
-                    .iter()
-                    .any(|a| a.state == "uploaded" && a.size > 0 && a.name == name)
-            };
-            (uploaded(&file) && uploaded(MANIFEST) && uploaded(&format!("{MANIFEST}.sig")))
-                .then_some(version)
-        })
-        .max()
+impl Manifest {
+    fn update_for(
+        &self,
+        current: &str,
+        os: &str,
+        arch: &str,
+        ext: &str,
+    ) -> gpui::Result<Option<Update>> {
+        let current = Version::parse(current)?;
+        let version = Version::parse(&self.version)?;
+        if !version.pre.is_empty()
+            || version.major != current.major
+            || !version.cmp_precedence(&current).is_gt()
+        {
+            return Ok(None);
+        }
+        let name = package(&version, os, arch, ext);
+        let package = self
+            .packages
+            .get(&name)
+            .filter(|p| p.size > 0)
+            .ok_or_else(|| io::Error::other("Missing platform package"))?;
+        Ok(Some(Update {
+            version,
+            name,
+            package: package.clone(),
+        }))
+    }
 }
 
-// Construct every URL from the repository, parsed tag and local platform.
+// Construct the installer URL from the signed version and local platform.
 fn asset(version: &Version, name: &str) -> String {
     format!("{PAGE}/download/v{version}/{name}")
 }
 
-fn signed_package(
-    key: &str,
-    data: &[u8],
-    signature: &[u8],
-    version: Version,
-    name: String,
-) -> gpui::Result<Update> {
+fn signed_manifest(key: &str, data: &[u8], signature: &[u8]) -> gpui::Result<Manifest> {
     let sig = BASE64_STANDARD.decode(std::str::from_utf8(signature)?.trim())?;
     let sig = Signature::decode(std::str::from_utf8(&sig)?)?;
     PublicKey::from_base64(key.trim())?.verify(data, &sig, false)?;
-    let mut manifest: Manifest = serde_json::from_slice(data)?;
-    if manifest.channel != "hellomark" || manifest.version != version.to_string() {
-        return Err(io::Error::other("Wrong release channel or version").into());
+    let manifest: Manifest = serde_json::from_slice(data)?;
+    if manifest.channel != "hellomark" {
+        return Err(io::Error::other("Wrong release channel").into());
     }
-    let package = manifest
-        .packages
-        .remove(&name)
-        .filter(|p| p.size > 0)
-        .ok_or_else(|| io::Error::other("Missing platform package"))?;
-    Ok(Update {
-        version,
-        name,
-        package,
-    })
+    Ok(manifest)
 }
 
-fn check() -> gpui::Result<Option<Update>> {
-    let client = crate::http_agent(12);
-    let mut response = client
-        .get(RELEASES)
-        .header("Accept", "application/vnd.github+json")
-        .call()?;
-    let data = response.body_mut().read_to_vec()?;
-    let ext = extension(
-        consts::OS,
-        cfg!(target_os = "linux") && std::env::current_exe()?.starts_with("/usr/bin"),
-    );
-    let Some(version) = latest(
-        serde_json::from_slice(&data)?,
-        consts::OS,
-        consts::ARCH,
-        ext,
-    ) else {
-        return Ok(None);
-    };
+fn fetch_manifest() -> gpui::Result<Manifest> {
+    // The public release assets do not use the shared, anonymous REST API quota.
+    let client = crate::http_agent(30);
     let fetch = |name: &str| {
         client
-            .get(asset(&version, name))
+            .get(format!("{PAGE}/latest/download/{name}"))
             .call()?
             .body_mut()
             .with_config()
@@ -167,11 +127,16 @@ fn check() -> gpui::Result<Option<Update>> {
             .read_to_vec()
     };
     let data = fetch(MANIFEST)?;
-    let sig = fetch(&format!("{MANIFEST}.sig"))?;
-    let name = package(&version, consts::OS, consts::ARCH, ext);
-    Ok(Some(signed_package(
-        PUBLIC_KEY, &data, &sig, version, name,
-    )?))
+    let signature = fetch(&format!("{MANIFEST}.sig"))?;
+    signed_manifest(PUBLIC_KEY, &data, &signature)
+}
+
+fn check() -> gpui::Result<Option<Update>> {
+    let ext = extension(
+        consts::OS,
+        cfg!(target_os = "linux") && std::env::current_exe()?.starts_with("/usr/bin"),
+    );
+    fetch_manifest()?.update_for(CURRENT, consts::OS, consts::ARCH, ext)
 }
 
 impl Update {
@@ -225,19 +190,20 @@ impl Update {
 
 impl Updates {
     pub fn version(&self) -> Option<&Version> {
-        self.available.as_ref().map(|update| &update.version)
+        match self {
+            Self::Available(update) => Some(&update.version),
+            Self::Downloading(version) => Some(version),
+            _ => None,
+        }
     }
 }
 
 impl Editor {
     pub fn view_update(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.popup = None;
-        if self.updates.checking || self.updates.downloading {
-            return;
-        }
-        let Some(update) = self.updates.available.clone() else {
+        let Updates::Available(update) = &self.updates else {
             return;
         };
+        let update = update.clone();
         let answer = w.prompt(
             PromptLevel::Info,
             &format!("发现 HelloMark {}", update.version),
@@ -255,18 +221,21 @@ impl Editor {
         cx.spawn_in(w, async move |view, cx| match answer.await {
             Ok(0) => {
                 let Ok(Some(task)) = view.update_in(cx, |editor, _, cx| {
-                    if editor.updates.downloading {
+                    if matches!(editor.updates, Updates::Downloading(_)) {
                         return None;
                     }
-                    editor.updates.downloading = true;
+                    editor.updates = Updates::Downloading(update.version.clone());
                     cx.notify();
-                    Some(cx.background_spawn(async move { update.download() }))
+                    Some(cx.background_spawn(async move {
+                        let result = update.download();
+                        (update, result)
+                    }))
                 }) else {
                     return;
                 };
-                let result = task.await;
+                let (update, result) = task.await;
                 let _ = view.update_in(cx, |editor, w, cx| {
-                    editor.updates.downloading = false;
+                    editor.updates = Updates::Available(update);
                     cx.notify();
                     match result {
                         Ok(path) => editor.offer_install(path, w, cx),
@@ -337,59 +306,30 @@ impl Editor {
         .detach();
     }
 
-    pub fn check_updates(&mut self, manual: bool, w: &Window, cx: &mut Context<Self>) {
-        if self.updates.checking || self.updates.downloading {
+    pub fn check_updates(&mut self, w: &Window, cx: &mut Context<Self>) {
+        if matches!(self.updates, Updates::Checking | Updates::Downloading(_)) {
             return;
         }
-        self.updates.checking = true;
+        self.updates = Updates::Checking;
         cx.notify();
         let task = cx.background_spawn(async { check() });
         cx.spawn_in(w, async move |view, cx| {
             let result = task.await;
-            let _ = view.update_in(cx, |editor, w, cx| {
-                editor.updates.checking = false;
-                cx.notify();
-                match result {
-                    Ok(update) => {
-                        editor.updates.available = update;
-                        if manual {
-                            if editor.updates.available.is_some() {
-                                editor.view_update(w, cx);
-                            } else {
-                                drop(w.prompt(
-                                    PromptLevel::Info,
-                                    &format!("HelloMark {CURRENT} 暂无可用更新"),
-                                    Some("仅检查适用于当前平台的 2.x 正式版。"),
-                                    &["好"],
-                                    cx,
-                                ));
-                            }
-                        }
-                    }
+            let _ = view.update(cx, |editor, cx| {
+                editor.updates = match result {
+                    Ok(Some(update)) => Updates::Available(update),
+                    Ok(None) => Updates::Current,
                     Err(err) => {
                         eprintln!("Cannot check GitHub releases: {err}");
-                        if !manual {
-                            return;
-                        }
-                        let message = match err.downcast_ref::<ureq::Error>() {
-                            Some(ureq::Error::StatusCode(403 | 429)) => "GitHub 暂时限制了更新检查",
-                            _ => "无法获取或验证更新信息",
-                        };
-                        let answer = w.prompt(
-                            PromptLevel::Warning,
-                            message,
-                            None,
-                            &["查看发布页", "取消"],
-                            cx,
-                        );
-                        cx.spawn_in(w, async move |view, cx| {
-                            if matches!(answer.await, Ok(0)) {
-                                let _ = view.update(cx, |_, cx| cx.open_url(PAGE));
-                            }
+                        Updates::Failed(match err.downcast_ref::<ureq::Error>() {
+                            Some(ureq::Error::StatusCode(403 | 429)) => "GitHub 暂时限制了访问",
+                            Some(ureq::Error::Timeout(_)) => "连接 GitHub 超时",
+                            Some(_) => "无法从 GitHub 获取更新信息",
+                            None => "更新信息验证失败",
                         })
-                        .detach();
                     }
-                }
+                };
+                cx.notify();
             });
         })
         .detach();
@@ -399,27 +339,6 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn release(tag: &str, os: &str, arch: &str) -> Release {
-        let file = package(
-            &Version::parse(tag).unwrap(),
-            os,
-            arch,
-            extension(os, false),
-        );
-        Release {
-            tag_name: format!("v{tag}"),
-            draft: false,
-            prerelease: false,
-            assets: [MANIFEST.to_owned(), format!("{MANIFEST}.sig"), file]
-                .map(|name| Asset {
-                    name,
-                    state: "uploaded".into(),
-                    size: 1,
-                })
-                .into(),
-        }
-    }
 
     #[test]
     fn platform_packages_match_packaging_script() {
@@ -440,33 +359,42 @@ mod tests {
     }
 
     #[test]
-    fn only_published_complete_packages_on_the_current_channel() {
-        let make = |v| release(v, "macos", "aarch64");
-        let mut draft = make("2.1.0");
-        draft.draft = true;
-        let mut prerelease = make("2.3.1");
-        prerelease.prerelease = true;
-        let mut partial = make("2.2.0");
-        partial.assets.remove(0);
-        let mut uploading = make("2.3.0");
-        uploading.assets[1].state = "open".into();
-        let list = vec![
-            draft,
-            prerelease,
-            make("2.10.0-rc.1"),
-            partial,
-            uploading,
-            make("1.6.1"),
-            make("3.0.0"),
-            make(CURRENT),
-            release("2.1.0", "macos", "x86_64"),
-        ];
-        assert_eq!(latest(list, "macos", "aarch64", "dmg"), None);
-        let list = vec![make("2.9.0"), make("2.10.0"), make("2.8.0")];
-        assert_eq!(
-            latest(list, "macos", "aarch64", "dmg").unwrap().to_string(),
-            "2.10.0"
+    fn only_newer_stable_versions_in_the_same_major_are_offered() {
+        let mut manifest = Manifest {
+            channel: "hellomark".into(),
+            version: String::new(),
+            packages: HashMap::new(),
+        };
+        for v in [
+            "2.0.1",
+            "2.0.2",
+            "2.0.2+build",
+            "2.1.0-rc.1",
+            "1.6.1",
+            "3.0.0",
+        ] {
+            manifest.version = v.to_owned();
+            assert!(
+                manifest
+                    .update_for("2.0.2", "macos", "aarch64", "dmg")
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        manifest.version = "2.10.0".into();
+        let name = "HelloMark-2.10.0-linux-x64.deb";
+        let select = |m: &Manifest| m.update_for("2.9.0", "linux", "x86_64", "deb");
+        assert!(select(&manifest).is_err());
+        manifest.packages.insert(
+            name.into(),
+            Package {
+                size: 0,
+                sha256: String::new(),
+            },
         );
+        assert!(select(&manifest).is_err());
+        manifest.packages.get_mut(name).unwrap().size = 1;
+        assert_eq!(select(&manifest).unwrap().unwrap().name, name);
     }
 
     // Signed by an ephemeral, test-only key using the release CLI.
@@ -475,16 +403,25 @@ mod tests {
         let key = "RWSp//Fs810rv7w2FHgEBb369t7P1JYKn6auB5x2NJn8F1MR4tjEl9TX";
         let data=br#"{"channel":"hellomark","version":"2.1.0","packages":{"HelloMark-2.1.0-macos-arm64.dmg":{"size":5,"sha256":"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"}}}"#;
         let sig=b"dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcC8vRnM4MTBydnlhVlA1YWNkSDRYSHBtQ0tXQzdhVTNLaFRSR3grK3VOdUkraHhyaXVPU05iRHN2dElic0wxYlRWaW5RaUVnT2I2NkVOcW1OczA0MXgxdE53YWc3ZGdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzY1NTI1CWZpbGU6aGVsbG9tYXJrLmpzb24JdmVyc2lvbjoyLjEuMApJd2hQQmdGNG1saU5kUVdjUS9OR3dNMHpKZU9XQXhxbjJSdHlQb3dRZWZUMHdPUGo4UnJXWnNLTEh3dFFHenZ6NmtkOE1uMUtBVkNGRU5kaW5DbGFEQT09Cg==";
-        let version = Version::parse("2.1.0").unwrap();
-        let name = package(&version, "macos", "aarch64", "dmg");
-        let verify = |k, d: &[u8], v, n| signed_package(k, d, sig, v, n);
-        let update = verify(key, data, version.clone(), name.clone()).unwrap();
-        assert!(verify(PUBLIC_KEY, data, version.clone(), name.clone()).is_err());
-        assert!(verify(key, data, Version::parse("2.1.1").unwrap(), name.clone()).is_err());
-        assert!(verify(key, data, version.clone(), "other.exe".into()).is_err());
+        let manifest = signed_manifest(key, data, sig).unwrap();
+        let update = manifest
+            .update_for("2.0.2", "macos", "aarch64", "dmg")
+            .unwrap()
+            .unwrap();
+        assert_eq!(update.version.to_string(), "2.1.0");
+        assert_eq!(
+            asset(&update.version, &update.name),
+            format!("{PAGE}/download/v2.1.0/HelloMark-2.1.0-macos-arm64.dmg")
+        );
+        assert!(
+            manifest
+                .update_for("2.0.2", "macos", "x86_64", "dmg")
+                .is_err()
+        );
+        assert!(signed_manifest(PUBLIC_KEY, data, sig).is_err());
         let mut bad = *data;
         bad[4] ^= 1;
-        assert!(verify(key, &bad, version, name).is_err());
+        assert!(signed_manifest(key, &bad, sig).is_err());
         let tmp = tempfile::tempdir().unwrap();
         for content in ["hell", "hellO", "hello!"] {
             assert!(update.save(tmp.path(), content.as_bytes()).is_err());
@@ -537,24 +474,23 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires GitHub access or HELLOMARK_RELEASES_FIXTURE"]
+    #[ignore = "requires GitHub access"]
     fn github_release_channel() {
-        let update = match std::env::var_os("HELLOMARK_RELEASES_FIXTURE") {
-            Some(file) => {
-                let releases = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-                println!(
-                    "GitHub metadata for {CURRENT}: {:?}",
-                    latest(
-                        releases,
-                        consts::OS,
-                        consts::ARCH,
-                        extension(consts::OS, false)
-                    )
-                );
-                return;
-            }
-            None => check(),
-        };
-        println!("GitHub 2.x update for {CURRENT}: {:?}", update.unwrap());
+        let manifest = fetch_manifest().unwrap();
+        println!("Verified signed HelloMark {} manifest", manifest.version);
+        for current in ["2.0.2", "2.0.3", CURRENT] {
+            let update = manifest
+                .update_for(
+                    current,
+                    consts::OS,
+                    consts::ARCH,
+                    extension(consts::OS, false),
+                )
+                .unwrap();
+            println!(
+                "GitHub 2.x update for {current}: {:?}",
+                update.as_ref().map(|u| &u.version)
+            );
+        }
     }
 }
